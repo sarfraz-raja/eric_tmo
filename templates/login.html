@@ -2,8 +2,73 @@
 {% load static %}
 {% block content %}
 
-<body class="bg-primary" style="background-image: url('/static/img/home.jpg'); background-repeat: no-repeat; background-size: cover;
+{% comment %} 09-Dec-2026 same design, sirf screen fit (no scroll) + chhote UX improvements. TO REVERT: <style>/<script> block hatao {% endcomment %}
+<body class="bg-primary lg-page" style="background-image: url('/static/img/home.jpg'); background-repeat: no-repeat; background-size: cover;
     background-position: center center;">
+    <style>
+        /* screen me fit: pehle padding 100px + min-height 600px se 800px se chhoti screen pe scroll aata tha */
+        html, body.lg-page { height: 100%; margin: 0; overflow: hidden; }
+        body.lg-page .login-main-page { height: 100vh; height: 100dvh; box-sizing: border-box; padding: clamp(12px, 4.5vh, 64px) clamp(12px, 4vw, 72px); display: flex; align-items: center; }
+        body.lg-page .login-wrapper { width: 100%; height: 100%; min-height: 0; max-width: 1360px; max-height: 860px; }
+        body.lg-page .login-aside-left { padding: clamp(12px, 3vh, 20px); }
+        body.lg-page .mobileComm_Logo { top: -2vh; width: clamp(110px, 22%, 200px); }
+        body.lg-page .mpulse_Logo { width: clamp(200px, 19vw, 380px); max-width: none; max-height: 38vh; object-fit: contain; }
+        body.lg-page .login-description .py-4 { padding-top: 8px !important; padding-bottom: 4px !important; }
+        body.lg-page .login-aside-right { overflow-y: auto; }
+        body.lg-page .auth-form-1 { padding: 8px 4px; }
+        body.lg-page .auth-form-1 p.lg-sub { color: #d7eef6 !important; margin-bottom: 0; }
+        body.lg-page .form-control { height: 46px; font-size: 14.5px; border: 1px solid transparent; transition: box-shadow .12s, border-color .12s; }
+        body.lg-page .form-control:focus { border-color: #0e5f7c; box-shadow: 0 0 0 3px rgba(255, 255, 255, .45); }
+        body.lg-page .lg-pw { position: relative; }
+        body.lg-page .lg-pw .form-control { padding-right: 46px; }
+        body.lg-page .lg-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; border-radius: 7px; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+        body.lg-page .lg-eye:hover { background: #eef3f6; }
+        body.lg-page .lg-eye svg { width: 18px; height: 18px; fill: none; stroke: #5b6b78; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+        body.lg-page .lg-caps { display: none; font-size: 12px; color: #fff3c4; margin-top: 6px; }
+        body.lg-page .lg-err { background: #fff; color: #b42324; border-radius: 8px; padding: 9px 12px; font-size: 13.5px; margin: 12px 0 0; display: flex; align-items: center; gap: 8px; }
+        body.lg-page .lg-err svg { width: 17px; height: 17px; flex: 0 0 17px; fill: none; stroke: #b42324; stroke-width: 2; stroke-linecap: round; }
+        body.lg-page .lg-btn { height: 46px; background: linear-gradient(135deg, #1b4c80 0%, #143b64 55%, #0f2e50 100%) !important; color: #fff !important; font-weight: 600; font-size: 15px; letter-spacing: .02em; display: flex; align-items: center; justify-content: center; gap: 10px; position: relative; overflow: hidden; box-shadow: 0 4px 12px rgba(10, 35, 65, .25); transition: transform .18s ease, box-shadow .18s ease, filter .18s ease; }
+        /* hover: thoda upar + shadow + shine */
+        body.lg-page .lg-btn::before { content: ""; position: absolute; top: 0; left: -75%; width: 50%; height: 100%; background: linear-gradient(120deg, transparent, rgba(255, 255, 255, .28), transparent); transform: skewX(-20deg); pointer-events: none; }
+        body.lg-page .lg-btn:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(10, 35, 65, .35); filter: brightness(1.08); }
+        body.lg-page .lg-btn:hover::before { animation: lgshine .75s ease; }
+        @keyframes lgshine { to { left: 125%; } }
+        /* click: dabne ka effect + ripple */
+        body.lg-page .lg-btn:active { transform: translateY(0) scale(.98); box-shadow: 0 3px 8px rgba(10, 35, 65, .3); }
+        body.lg-page .lg-btn:focus { outline: none; }
+        body.lg-page .lg-btn:focus-visible { box-shadow: 0 0 0 3px rgba(255, 255, 255, .75), 0 6px 16px rgba(10, 35, 65, .3); }
+        body.lg-page .lg-ripple { position: absolute !important; border-radius: 50%; background: rgba(255, 255, 255, .35); transform: scale(0); animation: lgripple .6s ease-out; pointer-events: none; }
+        @keyframes lgripple { to { transform: scale(4); opacity: 0; } }
+        body.lg-page .lg-btn > span:not(.lg-ripple) { position: relative; z-index: 1; }
+        body.lg-page .lg-btn #lg-btn-t { white-space: nowrap; }
+        @media (prefers-reduced-motion: reduce) { body.lg-page .lg-btn, body.lg-page .lg-btn:hover { transition: none; transform: none; } body.lg-page .lg-btn:hover::before, body.lg-page .lg-ripple { animation: none; display: none; } }
+        body.lg-page .lg-btn[disabled] { opacity: .85; cursor: wait; transform: none; filter: none; }
+        body.lg-page .lg-spin { width: 16px; height: 16px; border: 2px solid rgba(255, 255, 255, .4); border-top-color: #fff; border-radius: 50%; animation: lgspin .7s linear infinite; display: none; }
+        body.lg-page .lg-btn[disabled] .lg-spin { display: inline-block; }
+        @keyframes lgspin { to { transform: rotate(360deg); } }
+        /* tablet */
+        @media (max-width: 1199px) { body.lg-page .login-wrapper .login-aside-left { width: auto; } }
+        /* mobile: upar chhota logo strip, neeche form (same colours) */
+        @media (max-width: 767px) {
+            body.lg-page .login-main-page { padding: 0; }
+            body.lg-page .login-wrapper { display: flex; flex-direction: column; max-height: none; }
+            body.lg-page .login-wrapper .login-aside-left { flex: 0 0 auto; flex-direction: row !important; justify-content: center; gap: 18px; padding: 14px 16px; background-image: none !important; }
+            body.lg-page .login-aside-left > div:first-child { order: 0; }
+            body.lg-page .mobileComm_Logo { position: static; width: 110px; }
+            body.lg-page .mpulse_Logo { width: 90px; max-height: 60px; }
+            body.lg-page .login-wrapper .login-logo { margin: 0; }
+            body.lg-page .login-description { display: none; }
+            body.lg-page .login-wrapper .login-aside-right { flex: 1 1 auto; max-width: 100%; }
+            body.lg-page .login-wrapper .authincation-content { padding: 18px 6px; }
+            body.lg-page .lg-mfoot { display: block !important; }
+        }
+        @media (max-height: 600px) and (min-width: 768px) {
+            body.lg-page .auth-form-1 .mb-4 { margin-bottom: 12px !important; }
+            body.lg-page .auth-form-1 .form-group { margin-bottom: 10px; }
+            body.lg-page .auth-form-1 .mt-4 { margin-top: 14px !important; }
+            body.lg-page .form-control, body.lg-page .lg-btn { height: 42px; }
+        }
+    </style>
     <div class="login-main-page" style="background-image: url('/static/img/bg-login.jpg')">
         <div class="login-wrapper">
             <div class="login-aside-left" style="background-image: url('/static/img/bg-login2.png')">
@@ -23,7 +88,7 @@
                         style="position: relative; z-index: 999; justify-content: center">
                         <small> <a href="https://www.mcpsinc.com/privacy-policy" target="_blank"
                                 class="text-black mr-4">Privacy Policy</a></small><small class="text-black">Copyright ©
-                            MobileComm Professionals Inc 2023</small>
+                            MobileComm Professionals Inc {% now "Y" %}</small>
                     </div>
                 </div>
 
@@ -37,15 +102,15 @@
                                     <div class="auth-form-1">
                                         <div class="mb-4">
                                             <h3 class="text-white mb-1">Welcome to mScripter</h3>
-                                            <p class="">Sign in by entering information below</p>
-                                            {% for message in messages %}<ul><p style="color:red">{{message}}</p></ul>{% endfor %}
+                                            <p class="lg-sub">Sign in by entering information below</p>
+                                            {% for message in messages %}<div class="lg-err" role="alert"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><span>{{message}}</span></div>{% endfor %}
                                         </div>
                                         <!-- {% if msg %}
                                         <script>
                                             alert("{{ msg }}");
                                         </script>
                                         {% endif %}				 -->
-                                        <form action="/login/" method="POST">
+                                        <form action="/login/" method="POST" id="lg-form">
                                             {% csrf_token %}
                                             {% if request.session.auth_status == 'authenticated' %}
                                                 <div class="form-group">
@@ -65,11 +130,15 @@
 
                                                 <div class="form-group">
                                                     <label class="mb-2 text-white"><strong>User Name</strong></label>
-                                                    <input id="username" type="text" name="username" placeholder="Enter user name" class="form-control"/>
+                                                    <input id="username" type="text" name="username" placeholder="Enter user name" class="form-control" autocomplete="username" autofocus/>
                                                 </div>
                                                 <div class="form-group">
                                                     <label class="mb-2 text-white"><strong>Password</strong></label>
-                                                    <input class="form-control" id="password" type="password" name="password" placeholder="Enter password" />
+                                                    <div class="lg-pw">
+                                                        <input class="form-control" id="password" type="password" name="password" placeholder="Enter password" autocomplete="current-password"/>
+                                                        <button type="button" class="lg-eye" id="lg-eye" title="Show password" aria-label="Show password"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                                                    </div>
+                                                    <div class="lg-caps" id="lg-caps">Caps Lock is on</div>
                                                 </div>
                                                 
 
@@ -84,12 +153,12 @@
                                             {% endif %}
                                             <!-- <div class="g-recaptcha" data-sitekey="6Lc3uMklAAAAAKPby36s68rbvyLKTs14H8Lab6Oy"></div> -->
                                             <div class="text-center mt-4">
-                                                <button type="submit" class="btn btn-block"
-                                                    style="background-color: rgb(153, 153, 153); border: 0px; color: white">
-                                                    Sign In
+                                                <button type="submit" class="btn btn-block lg-btn" id="lg-btn" style="border: 0px;">
+                                                    <span class="lg-spin"></span><span id="lg-btn-t">Sign In</span>
                                                 </button>
                                             </div>
                                         </form>
+                                        <div class="lg-mfoot" style="display:none; text-align:center; font-size:11.5px; color:#d7eef6; margin-top:18px;">Copyright © MobileComm Professionals Inc {% now "Y" %} · <a href="https://www.mcpsinc.com/privacy-policy" target="_blank" style="color:#fff;">Privacy Policy</a></div>
                                     </div>
                                 </div>
                             </div>
@@ -101,4 +170,28 @@
     </div>
 
     
+    <script>
+    (function () {
+        var f = document.getElementById('lg-form'), btn = document.getElementById('lg-btn'), t = document.getElementById('lg-btn-t'),
+            un = document.getElementById('username'), pw = document.getElementById('password'), eye = document.getElementById('lg-eye'), caps = document.getElementById('lg-caps');
+        // Sign In ripple
+        if (btn) btn.addEventListener('pointerdown', function (e) {
+            var r = btn.getBoundingClientRect(), d = Math.max(r.width, r.height), c = document.createElement('span');
+            c.className = 'lg-ripple'; c.style.width = c.style.height = d + 'px';
+            c.style.left = (e.clientX - r.left - d / 2) + 'px'; c.style.top = (e.clientY - r.top - d / 2) + 'px';
+            btn.appendChild(c); setTimeout(function () { c.remove(); }, 650);
+        });
+        if (eye && pw) eye.addEventListener('click', function () {
+            var show = pw.type === 'password'; pw.type = show ? 'text' : 'password';
+            eye.title = show ? 'Hide password' : 'Show password'; eye.setAttribute('aria-label', eye.title); pw.focus();
+        });
+        if (caps && pw) ['keydown', 'keyup'].forEach(function (ev) { pw.addEventListener(ev, function (e) { if (e.getModifierState) caps.style.display = e.getModifierState('CapsLock') ? 'block' : 'none'; }); });
+        if (f) f.addEventListener('submit', function (e) {
+            if (un && !un.disabled && !un.value.trim()) { e.preventDefault(); un.focus(); return; }
+            if (pw && !pw.disabled && !pw.value) { e.preventDefault(); pw.focus(); return; }
+            btn.disabled = true; t.textContent = 'Signing in…';
+        });
+        window.addEventListener('pageshow', function () { btn.disabled = false; t.textContent = 'Sign In'; });
+    })();
+    </script>
     {% endblock %}

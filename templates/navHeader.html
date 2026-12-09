@@ -1,37 +1,86 @@
 {% load user_tags %}
 {% block content %}
+{% comment %} 09-Dec-2026 navbar new look (same toggle id + same logout link) {% endcomment %}
 <div id="content-wrapper" class="d-flex flex-column">
     <div id="content">
-        <nav class="sb-topnav navbar navbar-expand navbar-light topbar mb-4 static-top shadow"
-            style="background-color: #143b64;">
-            <img src="/static/img/logo3.png" style="width: 70px;align-self: center; margin: 25px;" />
-            <button id="sidebarToggleTop" id="sidebarToggle" class="btn btn-link d-md-none rounded-circle mr-3">
-                <i class="fa fa-bars"></i>
+        <nav class="sb-topnav navbar navbar-expand navbar-light topbar mb-4 static-top mx-top">
+            <a class="mx-brand" href="/">
+                <img src="/static/img/logo3.png" alt="mScripter" />
+                <span>mScripter</span>
+            </a>
+            <button class="mx-toggle" id="sidebarToggle" type="button" title="Show / hide menu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#d6e2f0" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
             </button>
-            <button class="btn btn btn-sm order-1 order-lg-0" id="sidebarToggle"
-                style="margin-left: 55px; background-color: transparent; border: 0px solid transparent;color: white;" href="#">
-                <i class="fas fa-bars"></i>
-            </button>
-            <h5 class="headerhead ">{{ request.path|headerheadurl }}</h5>
-            <h1 style="padding-left: 10px;font-size:1.50rem;" class="h3 mb-0 text-white"></h1>
+            <h5 class="mx-title">{{ request.path|headerheadurl }}</h5>
+            {% if user.is_authenticated %}
             <ul class="navbar-nav ml-auto">
-                <li class="nav-item dropdown no-arrow">
-                    <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-toggle="dropdown"
-                        aria-haspopup="true" aria-expanded="false">
-                        <span class="mr-2 d-none d-lg-inline text-white small">
-                            <span class="user-loging">&nbsp;<i class="fa fa-user"></i>&nbsp;&nbsp;&nbsp;Hello {{request.user.first_name}}</span>
-                        </span>
+                <li class="nav-item no-arrow mx-dd">
+                    <a class="mx-user" href="#" id="userDropdown" role="button" aria-haspopup="true" aria-expanded="false">
+                        <span class="mx-av">{% if request.user.first_name %}{{ request.user.first_name|slice:":1"|upper }}{{ request.user.last_name|slice:":1"|upper }}{% else %}{{ request.user.username|slice:":1"|upper }}{% endif %}</span>
+                        <span class="mx-uname d-none d-lg-flex"><b>{% if request.user.first_name %}{{ request.user.first_name }}{% else %}{{ request.user.username }}{% endif %}</b><small>{% if request.user.is_superuser %}Administrator{% else %}Engineer{% endif %}</small></span>
+                        <svg class="mx-caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
                     </a>
-                    <div class="dropdown-menu dropdown-menu-right shadow animated--grow-in"
-                        aria-labelledby="userDropdown">
-                        <a class="dropdown-item" href="/logout">
-                            <i class="fas fa-sign-out-alt fa-sm fa-fw mr-2 text-black"></i>
-                            <span style="color: black;">Logout</span>
+                    <div class="mx-menu" aria-labelledby="userDropdown">
+                        <div class="mx-menu-head">
+                            <b>{% if request.user.first_name %}{{ request.user.first_name }} {{ request.user.last_name }}{% else %}{{ request.user.username }}{% endif %}</b>
+                            {% if request.user.email %}<small>{{ request.user.email }}</small>{% endif %}
+                        </div>
+                        <a class="mx-menu-item" href="/logout">
+                            <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+                            <span>Logout</span>
                         </a>
                     </div>
                 </li>
             </ul>
+            {% endif %}
         </nav>
     </div>
 </div>
+<style>
+    .mx-top.sb-topnav{background:#0f2e50!important;height:56px;padding:0 16px 0 0;border-bottom:1px solid rgba(255,255,255,.06);box-shadow:0 2px 10px rgba(8,25,45,.25)!important;display:flex;align-items:center;flex-wrap:nowrap}
+    .mx-top .mx-brand{width:225px;flex:0 0 225px;height:56px;display:flex;align-items:center;gap:10px;padding-left:18px;text-decoration:none;background:rgba(0,0,0,.12)}
+    .mx-top .mx-brand img{height:34px;width:auto}
+    .mx-top .mx-brand span{color:#fff;font-size:17px;font-weight:600;letter-spacing:.01em}
+    .mx-top .mx-brand:hover{text-decoration:none}
+    .mx-top .mx-toggle{width:38px;height:38px;margin-left:12px;border:0;border-radius:8px;background:transparent;color:#c9d7e8;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+    .mx-top .mx-toggle:hover{background:rgba(255,255,255,.1);color:#fff}
+    .mx-top .mx-toggle svg path{stroke:#d6e2f0!important}
+    .mx-top .mx-toggle:hover svg path{stroke:#fff!important}
+    .mx-top .mx-toggle:focus{outline:none;box-shadow:0 0 0 2px rgba(90,169,255,.5)}
+    .mx-top .mx-toggle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+    .mx-top .mx-title{color:#fff;font-size:15px;font-weight:500;margin:0 0 0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .mx-top .mx-user{display:flex;align-items:center;gap:10px;padding:5px 8px 5px 5px;border-radius:24px;text-decoration:none;color:#fff}
+    .mx-top .mx-user:hover{background:rgba(255,255,255,.08);text-decoration:none;color:#fff}
+    .mx-top .mx-user::after{display:none}
+    .mx-top .mx-av{width:34px;height:34px;border-radius:50%;background:#2a5d93;color:#fff;font-size:12.5px;font-weight:600;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px rgba(255,255,255,.15)}
+    .mx-top .mx-uname{flex-direction:column;line-height:1.2}
+    .mx-top .mx-uname b{font-size:13px;font-weight:600;color:#fff}
+    .mx-top .mx-uname small{font-size:11px;color:#9fb6d1}
+    .mx-top .mx-caret{width:16px;height:16px;fill:none;stroke:#9fb6d1;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .mx-top .mx-dd{position:relative}
+    .mx-top .mx-menu{display:none;position:absolute;right:0;top:calc(100% + 8px);min-width:230px;background:#fff;border:1px solid rgba(11,11,11,.08);border-radius:10px;padding:6px;box-shadow:0 8px 24px rgba(8,25,45,.18);z-index:1050}
+    .mx-top .mx-menu.show{display:block}
+    .mx-top .mx-menu-head{padding:8px 10px 10px;border-bottom:1px solid #eceff3;margin-bottom:4px;display:flex;flex-direction:column}
+    .mx-top .mx-menu-head b{font-size:13px;color:#191919}
+    .mx-top .mx-menu-head small{font-size:11.5px;color:#666;word-break:break-all}
+    .mx-top .mx-menu-item{display:flex;align-items:center;gap:10px;border-radius:6px;padding:8px 10px;color:#191919;font-size:13px}
+    .mx-top .mx-menu-item svg{width:16px;height:16px;fill:none;stroke:#b42324;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .mx-top .mx-menu-item:hover{background:#fdf0f0;color:#b42324;text-decoration:none}
+    @media (min-width:992px){
+        .mx-top .mx-brand{transition:width .15s ease-in-out,flex-basis .15s ease-in-out}
+        body.sb-sidenav-toggled .mx-top .mx-brand{width:68px;flex-basis:68px;padding-left:0;justify-content:center}
+        body.sb-sidenav-toggled .mx-top .mx-brand span{display:none}
+    }
+    @media (max-width:991px){.mx-top .mx-brand{width:auto;flex:0 0 auto;padding-right:14px;background:transparent}}
+</style>
+<script>
+/* user menu: apna chhota toggle (base.html me bootstrap 2 baar load hota hai, isliye data-toggle dropdown khulta nahi tha) */
+(function () {
+    var btn = document.getElementById('userDropdown'); if (!btn) return;
+    var menu = btn.parentNode.querySelector('.mx-menu');
+    btn.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); var open = menu.classList.toggle('show'); btn.setAttribute('aria-expanded', open); });
+    document.addEventListener('click', function (e) { if (!menu.contains(e.target)) { menu.classList.remove('show'); btn.setAttribute('aria-expanded', 'false'); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menu.classList.remove('show'); });
+})();
+</script>
 {% endblock %}

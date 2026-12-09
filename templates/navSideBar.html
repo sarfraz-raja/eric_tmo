@@ -1,96 +1,115 @@
 {% load user_tags %}
 {% block content %}
+{% comment %} 09-Dec-2026 sidebar new look (same links + same permission checks). Icons inline SVG (FontAwesome font files missing the woff/ttf) {% endcomment %}
 <div id="wrapper" style="width: 100%;">
-    <ul class="navbar-nav  sidebar sidebar-dark accordion" style="background-color: #143b64;" id="accordionSidebar">
-    <hr class="sidebar-divider my-0">
-    <!-- Nav Item - Dashboard -->
-</ul>
 <div id="layoutSidenav_nav">
-    <nav class="sb-sidenav accordion sb-sidenav-dark" style="background-color: #143b64;" id="sidenavAccordion">
+    <nav class="sb-sidenav accordion sb-sidenav-dark mx-side" id="sidenavAccordion">
         <div class="sb-sidenav-menu">
-            <div class="nav">
-                <div id="wrapper" >
-                    <ul class="navbar-nav  sidebar sidebar-dark accordion" style="background-color: #143b64;" id="accordionSidebar">
+            <div class="mx-nav">
+                {% with p=request.path %}
+                <div class="mx-head">Overview</div>
+                <a title="Dashboard" class="mx-link {% if p == '/' %}active{% endif %}" href="/">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+                    <span>Dashboard</span>
+                </a>
 
-                        {% if request|has_group:"tmobile" or request.user.is_superuser %}
-                        <li class="nav-item">
-                            <a class="nav-link" href="/T-Mobile/script">
-                                <i class="fa fa-plus"></i>&nbsp;
-                                <span style="font-size: 13px;">T-Mobile LTE/NR Script</span>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" href="/T-Mobile/sitelist">
-                                <i class="fa fa-list-alt"></i>&nbsp;
-                                <span style="font-size: 13px;">T-Mobile List</span>
-                            </a>
-                        </li>
-                        {% endif %}
+                {% if request|has_group:"tmobile" or request.user.is_superuser %}
+                <div class="mx-head">T-Mobile</div>
+                <a title="T-Mobile LTE/NR Script" class="mx-link {% if p == '/T-Mobile/script/' %}active{% endif %}" href="/T-Mobile/script">
+                    <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6M9 14h6"/></svg>
+                    <span>LTE/NR Script</span>
+                </a>
+                <a title="T-Mobile Script List" class="mx-link {% if p == '/T-Mobile/sitelist/' %}active{% endif %}" href="/T-Mobile/sitelist">
+                    <svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>
+                    <span>Script List</span>
+                </a>
+                {% endif %}
 
-                        {% if request|has_group:"convert" or request.user.is_superuser %}
-                        <li class="nav-item">
-                            <a class="nav-link" href="/T-Mobile/convert">
-                                <i class="fa fa-exchange-alt"></i>&nbsp;
-                                <span style="font-size: 13px;">CSV / XML Convert</span>
-                            </a>
-                        </li>
-                        <!-- 07-Dec-2026 XML Compare (Sawan, UST). TO REVERT: remove this li -->
-                        <li class="nav-item">
-                            <a class="nav-link" href="/T-Mobile/compare">
-                                <i class="fa fa-not-equal"></i>&nbsp;
-                                <span style="font-size: 13px;">XML Compare</span>
-                            </a>
-                        </li>
-                        {% endif %}
+                {% if request|has_group:"convert" or request.user.is_superuser %}
+                <div class="mx-head">Tools</div>
+                <a title="CSV / XML Convert" class="mx-link {% if p == '/T-Mobile/convert/' %}active{% endif %}" href="/T-Mobile/convert">
+                    <svg viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>
+                    <span>CSV / XML Convert</span>
+                </a>
+                <a title="XML Compare" class="mx-link {% if p == '/T-Mobile/compare/' %}active{% endif %}" href="/T-Mobile/compare">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/><path d="M6 9h1M6 13h1M17 9h1M17 13h1"/></svg>
+                    <span>XML Compare</span>
+                </a>
+                {% endif %}
 
-                        {% if request|has_group:"vz" or request.user.is_superuser %}
-                        <li class="nav-item">
-                            <a class="nav-link" href="/VZ/script">
-                                <i class="fa fa-plus"></i>&nbsp;
-                                <span style="font-size: 13px;">VZ LTE/NR Script</span>
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link" href="/VZ/sitelist">
-                                <i class="fa fa-list-alt"></i>&nbsp;
-                                <span style="font-size: 13px;">VZ List</span>
-                            </a>
-                        </li>
-                        {% endif %}
+                {% if request|has_group:"vz" or request.user.is_superuser %}
+                <div class="mx-head">Verizon</div>
+                <a title="VZ LTE/NR Script" class="mx-link {% if p == '/VZ/script/' %}active{% endif %}" href="/VZ/script">
+                    <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6M9 14h6"/></svg>
+                    <span>LTE/NR Script</span>
+                </a>
+                <a title="VZ Script List" class="mx-link {% if p == '/VZ/sitelist/' %}active{% endif %}" href="/VZ/sitelist">
+                    <svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>
+                    <span>Script List</span>
+                </a>
+                {% endif %}
 
-                        {% if request.user.is_superuser or request|has_group:"dbupdate" %}
-                            <li class="nav-item">
-                                <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapsePages"
-                                    aria-expanded="false" aria-controls="collapsePages">
-                                    <div class="sb-nav-link-icon"><i class="fa fa-user"
-                                            style="font-size:15px;color:rgb(255, 255, 255);"></i></div><span style="font-size: 13px;">Admin</span>
-                                    <div class="sb-sidenav-collapse-arrow"><i class="fas fa-angle-down"></i></div>
-                                </a>
-                            </li>
-                            <div class="collapse" id="collapsePages" aria-labelledby="headingTwo" data-parent="#sidenavAccordion">
-                                <nav class="sb-sidenav-menu-nested nav accordion" id="sidenavAccordionPages">
-                                    <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#pagesCollapseAuth"
-                                        aria-expanded="false" aria-controls="pagesCollapseAuth"><span style="font-size: 13px;">DB Update</span>
-                                        <div class="sb-sidenav-collapse-arrow"><i class="fas fa-angle-down"></i></div>
-                                    </a>
-                                    <div class="collapse" id="pagesCollapseAuth" aria-labelledby="headingOne"
-                                        data-parent="#sidenavAccordionPages">
-                                        <nav class="sb-sidenav-menu-nested nav">
-                                            <a class="nav-link" href="{% url 'dbupdate'%}"><span style="font-size: 13px;">Update</span></a>
-                                            <a class="nav-link" href="{% url 'dbupdatelist'%}"><span style="font-size: 13px;">Report</span></a>
-                                        </nav>
-                                    </div>
-                                </nav>
-                            </div>
-                        {% endif %}
-                    </ul>
-                </div>
+                {% if request.user.is_superuser or request|has_group:"dbupdate" %}
+                <div class="mx-head">Admin</div>
+                <a title="DB Update" class="mx-link {% if p == '/dbupdate/' %}active{% endif %}" href="{% url 'dbupdate' %}">
+                    <svg viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v6c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-6"/><path d="M4.5 11.5v6c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-6"/></svg>
+                    <span>DB Update</span>
+                </a>
+                <a title="DB Update Report" class="mx-link {% if p == '/dbupdatelist/' %}active{% endif %}" href="{% url 'dbupdatelist' %}">
+                    <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+                    <span>DB Update Report</span>
+                </a>
+                {% endif %}
+                {% endwith %}
             </div>
+        </div>
+        <div class="mx-foot">
+            <span class="mx-av">{% if request.user.first_name %}{{ request.user.first_name|slice:":1"|upper }}{{ request.user.last_name|slice:":1"|upper }}{% else %}{{ request.user.username|slice:":1"|upper }}{% endif %}</span>
+            <span class="mx-who"><b>{% if request.user.first_name %}{{ request.user.first_name }} {{ request.user.last_name }}{% else %}{{ request.user.username }}{% endif %}</b><small>{% if request.user.is_superuser %}Administrator{% else %}Engineer{% endif %}</small></span>
         </div>
     </nav>
 </div>
 <style>
-    #circle {border-radius: 30% 40% 40% 40%; width: 40px; height: 40px;}
-    .sb-sidenav .sb-sidenav-menu .nav .nav-link {display: flex; align-items: center; padding-top: 0.75rem; padding-bottom: 0.75rem; position: relative; color: #f1f0ee; font-size: 16px;}
+    #layoutSidenav_nav .mx-side{background:linear-gradient(180deg,#143b64 0%,#0f2e50 100%);box-shadow:1px 0 0 rgba(255,255,255,.04)}
+    #layoutSidenav_nav .mx-side .sb-sidenav-menu{padding:10px 0 8px}
+    .mx-side .mx-nav{display:flex;flex-direction:column;padding:0 10px}
+    .mx-side .mx-head{font-size:10.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:#7f9bbd;padding:14px 12px 6px}
+    .mx-side .mx-head:first-child{padding-top:4px}
+    .mx-side a.mx-link{display:flex;align-items:center;gap:11px;padding:9px 12px;margin:1px 0;border-radius:8px;color:#d6e2f0;font-size:13.5px;text-decoration:none;position:relative;transition:background .12s,color .12s}
+    .mx-side a.mx-link svg{width:18px;height:18px;flex:0 0 18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+    .mx-side a.mx-link:hover{background:rgba(255,255,255,.08);color:#fff;text-decoration:none}
+    .mx-side a.mx-link.active{background:rgba(255,255,255,.14);color:#fff;font-weight:600}
+    .mx-side a.mx-link.active svg{opacity:1}
+    .mx-side a.mx-link.active::before{content:"";position:absolute;left:-10px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:#5aa9ff}
+    .mx-side .mx-foot{display:flex;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid rgba(255,255,255,.08);background:rgba(0,0,0,.12)}
+    .mx-side .mx-av{width:32px;height:32px;flex:0 0 32px;border-radius:50%;background:#2a5d93;color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+    .mx-side .mx-who{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+    .mx-side .mx-who b{color:#fff;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .mx-side .mx-who small{color:#8ea8c6;font-size:11px}
+    /* collapse (desktop): sidebar chhupne ki jagah sirf icons wali patli patti */
+    @media (min-width:992px){
+        #layoutSidenav #layoutSidenav_nav{transition:width .15s ease-in-out,transform .15s ease-in-out}
+        body.sb-sidenav-toggled #layoutSidenav #layoutSidenav_nav{transform:translateX(0)!important;width:68px!important;flex-basis:68px!important}
+        body.sb-sidenav-toggled #layoutSidenav #layoutSidenav_content{margin-left:-157px!important}
+        body.sb-sidenav-toggled .mx-side .mx-head{font-size:0;height:1px;padding:0;margin:10px 8px;background:rgba(255,255,255,.12)}
+        body.sb-sidenav-toggled .mx-side .mx-head:first-child{display:none}
+        body.sb-sidenav-toggled .mx-side a.mx-link{justify-content:center;padding:10px 0;gap:0}
+        body.sb-sidenav-toggled .mx-side a.mx-link span{display:none}
+        body.sb-sidenav-toggled .mx-side a.mx-link svg{width:20px;height:20px;flex-basis:20px}
+        body.sb-sidenav-toggled .mx-side .mx-foot{justify-content:center;padding:12px 0}
+        body.sb-sidenav-toggled .mx-side .mx-who{display:none}
+    }
 </style>
+<script>
+/* collapse state yaad rakho (desktop) - toggle button wahi purana #sidebarToggle */
+(function () {
+    try {
+        if (window.innerWidth >= 992 && localStorage.getItem('mx-side-mini') === '1') document.body.classList.add('sb-sidenav-toggled');
+        document.addEventListener('click', function (e) {
+            if (!e.target.closest || !e.target.closest('#sidebarToggle') || window.innerWidth < 992) return;
+            setTimeout(function () { localStorage.setItem('mx-side-mini', document.body.classList.contains('sb-sidenav-toggled') ? '1' : '0'); }, 0);
+        });
+    } catch (err) {}
+})();
+</script>
 {% endblock %}

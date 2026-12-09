@@ -19,7 +19,7 @@ def has_group(request, group_name):
 @register.filter(name='headerheadurl')
 def headerheadurl_filter(value):
     urlhead={
-        "/": "/// GS Audit & Scripting",
+        "/": "Dashboard",  # 09-Dec-2026 pehle "/// GS Audit & Scripting"
         "/ATT/scriptlist/": "Script List for AT&T LTE/5G",
         "/T-Mobile/script/": "T-Mobile LTE/NR Scripting",
         "/T-Mobile/sitelist/": "Script List for T-Mobile LTE/NR",
@@ -29,6 +29,10 @@ def headerheadurl_filter(value):
         "/NBR/script/": "NBR CleanUp Scripting",
         "/NBR/sitelist/": "Script List for NBR CleanUp",
         "/dbupdate/": "DB Update",
-        "/dbupdatelist/": "DB Update List"
+        "/dbupdatelist/": "DB Update List",
+        "/T-Mobile/convert/": "CSV / XML Convert",
+        "/T-Mobile/compare/": "XML Compare",
+        "/VZ/script/": "VZ LTE/NR Scripting",
+        "/VZ/sitelist/": "Script List for VZ LTE/NR"
     }
     return urlhead[value] if value in urlhead else ""
