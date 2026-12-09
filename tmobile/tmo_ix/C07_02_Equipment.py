@@ -1,8 +1,12 @@
+import copy
 from .tmo_usid_data import tmo_usid_data
 from .tmo_xml_base import tmo_xml_base
 
 
 class C07_02_Equipment(tmo_xml_base):
+    # rpc load order (message-id per MO type): radios/ports first, then antenna system, sector functions, RiLinks last
+    RPC_ORDER = ['FieldReplaceableUnit', 'AntennaUnitGroup', 'SectorEquipmentFunction', 'RiLink']
+
     def __init__(self, usid: tmo_usid_data, node: str):
         super().__init__(usid=usid, node=node)
 
@@ -16,7 +20,16 @@ class C07_02_Equipment(tmo_xml_base):
         self.df_ril = self.df_ril.loc[(self.df_ril.addcell & ~self.df_ril.antflag) | (self.df_ril.addcell & self.df_ril.presite.isnull())]
 
         # Equipments & cellReselectionPriority for UtranFreqRelation
+        self.xml_mo_list = []
         self.script_list.extend(self.default_parameter_basedon_tmo_input() + self.create_mos_doc())
+        if len(self.xml_mo_list) == 0: return
+        # XML is the main script, the same MOS goes to BACKUP_SCRIPT
+        self.write_backup_script_file(script_list=self.script_list)
+        try:
+            self.script_list = [self.rcp_msg_capabilities()] + self.create_rpc_msg() + [self.rcp_msg_close()]
+        except Exception as e:
+            self.usid.log.info(F'C07_02_Equipment {self.node}: XML not created ({e}), MOS script available in BACKUP_SCRIPT')
+            self.script_list = []
 
     def create_mos_doc(self):
         lines = []
@@ -127,6 +140,10 @@ class C07_02_Equipment(tmo_xml_base):
                                 lines.extend(self.create_mos_script_from_dict(temp_dict, 'RfBranch', ldn_rfb))
                             rfb_ref += [ldn_rfb]
             for _, row_aup in df_temp.loc[(df_temp.aup.isnull()) & (df_temp.trecid.isnull())].iterrows():
+                # AIR on pre-site: SEF points to the radio Transceiver (created with the FRU above), there is no RfBranch
+                if row_aup.rfbfdn is not None and ',Transceiver=' in row_aup.rfbfdn:
+                    rfb_ref += [F'Equipment=1,FieldReplaceableUnit={row_aup.fru},Transceiver={row_aup.rfb}']
+                    continue
                 ldn_rfb = F'Equipment=1,AntennaUnitGroup={row_aup.raug},RfBranch={row_aup.rfb}'
                 if row_aup.rfbfdn is not None:
                     temp_dict = self.update_db_with_mo_for_siteid_and_fdn('RfBranch', row_aup.presite, row_aup.rfbfdn)
@@ -138,6 +155,8 @@ class C07_02_Equipment(tmo_xml_base):
                 lines.extend([F'crn NodeSupport=1,SectorEquipmentFunction={sef}', 'administrativeState 1'])
                 for i in rfb_ref: lines.extend([F'rfBranchRef {i}'])
                 lines.extend(['end', ''])
+                self.xml_mo_list.append((F'NodeSupport=1,SectorEquipmentFunction={sef}', 'SectorEquipmentFunction',
+                                         {'administrativeState': 'UNLOCKED', 'rfBranchRef': list(rfb_ref)}))
 
         # RiLink
         if len(lines) > 0:
@@ -145,6 +164,7 @@ class C07_02_Equipment(tmo_xml_base):
             for postcell in self.df_ant.postcell.unique():
                 for _, row in self.df_ril.loc[self.df_ril.postcell == postcell].iterrows():
                     ril_lines.append(F'Create_RiLink {row.rilid} {row.fru1} {row.rip1} {row.fru2} {row.rip2} {row.postcell}')
+                    self.add_xml_rilink(row)
             if len(ril_lines) > 0:
                 lines.extend([
                     '###########------------------------------------------------------------###########',
@@ -184,6 +204,7 @@ class C07_02_Equipment(tmo_xml_base):
                     F'end',
                     F'',
                 ])
+                self.add_xml_rilink(row_ril)
             lines += ['', '']
 
         if row.flag2 == True:
@@ -204,7 +225,53 @@ class C07_02_Equipment(tmo_xml_base):
                     F'',
                     F''
                 ])
+                self.add_xml_rilink(row_ril)
         return lines + ['', '']
+
+    def create_mos_script_from_dict(self, para_dict, moname, moc='', change_me=True) -> list:
+        # Every crn also kept for XML; MO class taken from the ldn (RfPort=R is passed as 'RiPort' for MOS)
+        if len(moc) > 0: self.xml_mo_list.append((moc, self.get_end_moc(moc), copy.deepcopy(para_dict)))
+        return super().create_mos_script_from_dict(para_dict, moname, moc, change_me)
+
+    def add_xml_rilink(self, row) -> None:
+        self.xml_mo_list.append((F'Equipment=1,RiLink={row.rilid}', 'RiLink', {
+            'riPortRef1': F'Equipment=1,FieldReplaceableUnit={row.fru1},RiPort={row.rip1}',
+            'riPortRef2': F'Equipment=1,FieldReplaceableUnit={row.fru2},RiPort={row.rip2}',
+            'fronthaulDeviceLineRate': 'NOT_SET', 'transportType': 'NOT_SET'}))
+
+    def create_rpc_msg(self) -> list:
+        # Same MO created more than once in MOS (AntennaUnitGroup per RET, shared radio) -> one XML MO, parameters merged
+        mos = {}
+        for ldn, moc, para_dict in self.xml_mo_list: mos.setdefault(ldn, (moc, {}))[1].update(para_dict)
+        groups = {}
+        for ldn, (moc, para_dict) in mos.items(): groups.setdefault(ldn.split(',')[1].split('=')[0], []).append((ldn, moc, para_dict))
+        rpc_msgs = []
+        for group in sorted(groups, key=lambda _: self.RPC_ORDER.index(_) if _ in self.RPC_ORDER else len(self.RPC_ORDER)):
+            doc, config = self.main_rcp_msg_start(msg_id=F'equipment_{group}')
+            me_mo = self.mo_add_form_dict_xml({'managedElementId': self.node}, 'ManagedElement')
+            config.appendChild(me_mo)
+            xml_mos = {'': me_mo}
+            for ldn, moc, para_dict in groups[group]: self.add_xml_mo(xml_mos, ldn, moc, para_dict)
+            rpc_msgs.append(doc)
+        return rpc_msgs
+
+    def add_xml_mo(self, xml_mos: dict, ldn: str, moc: str, para_dict: dict) -> None:
+        parent_ldn = ldn.rsplit(',', 1)[0] if ',' in ldn else ''
+        if parent_ldn not in xml_mos: self.add_xml_mo(xml_mos, parent_ldn, parent_ldn.split(',')[-1].split('=')[0], {})
+        moc_id = self.get_moc_id(moc=moc)
+        para = {moc_id: ldn.split('=')[-1]} | {k: v for k, v in para_dict.items() if k.lower() != moc_id.lower() and
+                                              not (type(v) in [dict, list] and self.is_empty_value(v))}
+        xml_mo = self.mo_add_form_dict_xml(para, moc)
+        if ldn in xml_mos:
+            for child in [_ for _ in xml_mo.childNodes if _.nodeType == 1 and _.tagName != moc_id]: xml_mos[ldn].appendChild(child)
+        else:
+            xml_mos[parent_ldn].appendChild(xml_mo)
+            xml_mos[ldn] = xml_mo
+
+    def is_empty_value(self, value) -> bool:
+        if type(value) is dict: return all(self.is_empty_value(_) for _ in value.values())
+        if type(value) is list: return all(self.is_empty_value(_) for _ in value)
+        return value is None or self.check_text_element(str(value)) in ['', 'None']
 
     def get_parameters(self):
         return [

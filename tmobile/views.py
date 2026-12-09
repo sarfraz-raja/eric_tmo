@@ -23,6 +23,11 @@ def check_user_group(user):
     return user.groups.filter(name='tmobile').exists() or user.is_superuser
 
 
+# CSV / XML Convert page: superuser OR user in 'convert' group (set from Django admin)
+def check_convert_group(user):
+    return user.groups.filter(name='convert').exists() or user.is_superuser
+
+
 @login_required(login_url='/')
 @user_passes_test(check_user_group, login_url='/')
 def script_tmobile(request):
@@ -60,7 +65,8 @@ def script_tmobile(request):
 @user_passes_test(check_user_group, login_url='/')
 def sitelist_tmobile(request):
     jobs = ScriptJob.objects.all()
-    if not request.user.is_superuser: jobs = jobs.filter(user=request.user)
+    # superuser / 'tmobile_all' group: all users' jobs (for validation), others: only own jobs
+    if not (request.user.is_superuser or request.user.groups.filter(name='tmobile_all').exists()): jobs = jobs.filter(user=request.user)
     jobs = get_paginated_list(request, jobs)
     return render(request, 'sitelist_tmobile.html', {'jobs': jobs})
 
@@ -78,7 +84,7 @@ def attachment(content, file_name, content_type):
 
 
 @login_required(login_url='/')
-@user_passes_test(check_user_group, login_url='/')
+@user_passes_test(check_convert_group, login_url='/')
 @csrf_exempt
 def convert_tmobile(request):
     # upload handlers must be set before the CSRF check reads request.POST, so CSRF is checked inside
@@ -111,6 +117,34 @@ def convert_tmobile_protected(request):
 
 
 @login_required(login_url='/')
-@user_passes_test(check_user_group, login_url='/')
+@user_passes_test(check_convert_group, login_url='/')
 def convert_template_tmobile(request):
     return attachment(cxc.template_csv().encode('utf-8-sig'), 'csv_to_xml_template.csv', 'text/csv')
+
+
+# 07-Dec-2026 | XML Compare page (Sawan Gupta, UST) | Changed by: Vinay Gupta
+# File A = XML, File B = XML or node dump (DCGK zip / dcg_k.log(.gz)) -> Excel. Same access as Convert page, files kept in memory.
+# TO REVERT: remove the 2 views below, their urls, templates/compare_tmobile.html, sidebar link and tmobile/xml_compare.py
+@login_required(login_url='/')
+@user_passes_test(check_convert_group, login_url='/')
+@csrf_exempt
+def compare_tmobile(request):
+    if request.method == 'POST': request.upload_handlers = [InMemoryUploadHandler(request)]
+    return compare_tmobile_protected(request)
+
+
+@csrf_protect
+def compare_tmobile_protected(request):
+    from . import xml_compare
+    if request.method != 'POST':
+        return render(request, 'compare_tmobile.html', {'max_mb': CONVERT_MAX_UPLOAD // (1024 * 1024)})
+    file_a, file_b = request.FILES.get('file_a'), request.FILES.get('file_b')
+    if file_a is None or file_b is None:
+        too_big = int(request.META.get('CONTENT_LENGTH') or 0) > CONVERT_MAX_UPLOAD
+        return JsonResponse({'error': F'Files are larger than {CONVERT_MAX_UPLOAD // (1024 * 1024)} MB' if too_big else 'Select both files'}, status=400)
+    try:
+        xlsx, _ = xml_compare.run(file_a.read(), os.path.basename(file_a.name), file_b.read(), os.path.basename(file_b.name))
+    except cxc.ConvertError as e:
+        return JsonResponse({'error': str(e)}, status=400)
+    stem_a, stem_b = (cxc.safe_name(os.path.splitext(os.path.basename(_.name))[0]) for _ in (file_a, file_b))
+    return attachment(xlsx, F'compare_{stem_a}_vs_{stem_b}.xlsx'[:150], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

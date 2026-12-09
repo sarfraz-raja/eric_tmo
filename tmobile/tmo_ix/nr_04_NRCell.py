@@ -5,6 +5,15 @@ from .tmo_xml_base import tmo_xml_base
 
 
 class nr_04_NRCell(tmo_xml_base):
+    # Struct members sent as empty tags when blank (A cells: csiRsControl OFF needs an empty restriction)
+    KEEP_EMPTY = {'csiRsConfig2P': ['aRestriction'], 'csiRsConfig4P': ['i11Restriction']}
+    # 24-Nov-2026 | Requested by: Amit Kumar (UST) | Changed by: Vinay Gupta
+    # UPNY market (Subnetwork Salina), A cells only: dlAvailableCrbs/ulAvailableCrbs 135, dlStartCrb/ulStartCrb 0.
+    # 24-Nov-2026 (Amit Kumar, UST): only for 60 MHz A cells (bSChannelBwDL 60), not 100 MHz.
+    # Node error before: DL available bandwidth must be inside UL available bandwidth when advancedDlSuMimoEnabled=true.
+    # TO REVERT: set A_CELL_CRBS_SALINA = False (old behaviour comes back, no other change needed).
+    A_CELL_CRBS_SALINA = True
+
     def __init__(self, usid: tmo_usid_data, node: str):
         super().__init__(usid=usid, node=node)
         if len(self.gnbdata) == 0: return
@@ -20,10 +29,10 @@ class nr_04_NRCell(tmo_xml_base):
     def write_script_file(self) -> None:
         if len(self.script_list) == 0 or len(self.rpc_parts) == 0: return super().write_script_file()
         file_name = self.relative_path[-1]
-        for index, (msg_id, doc) in enumerate(self.rpc_parts, start=1):
+        for index, label, docs in self.rpc_parts:
             ordinal = F'{index}{"th" if 10 <= index % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(index % 10, "th")}'
-            self.relative_path[-1] = F'{file_name[:-4]}_{ordinal}_{msg_id}.xml'
-            self.script_list = [self.rcp_msg_capabilities(), doc, self.rcp_msg_close()]
+            self.relative_path[-1] = F'{file_name[:-4]}_{ordinal}_{label}.xml'
+            self.script_list = [self.rcp_msg_capabilities()] + docs + [self.rcp_msg_close()]
             super().write_script_file()
 
     def create_mos_msg(self):
@@ -169,6 +178,9 @@ class nr_04_NRCell(tmo_xml_base):
                         'dlMaxMuMimoLayers': '8', 'ulMaxMuMimoLayers': '4',
                         'pairwiseSrsCorrelationThresh': ['850', '990'],
                     })
+                # 24-Nov-2026 (Amit Kumar, UST): Salina A cells CRBs, see A_CELL_CRBS_SALINA
+                if self.A_CELL_CRBS_SALINA and str(self.usid.client.mname) == 'Salina' and row.bschannelbwdl == '60':
+                    temp_dict.update({'dlAvailableCrbs': '135', 'ulAvailableCrbs': '135', 'dlStartCrb': '0', 'ulStartCrb': '0'})
             # CBAND
             if row.postcell[0] == 'Q' or row.postcell[0] == 'S':
                 temp_dict.update({'bandListManual': ['77'], })
@@ -204,6 +216,13 @@ class nr_04_NRCell(tmo_xml_base):
                     'qRxLevMin': '-116', 'rachPreambleDetThrFraction': '10', 'rachPreambleRecTargetPower': '-110',
                     'secondaryCellOnly': 'true', 'rimDetectionEnabled': 'false',
                 })
+            # 08-Dec-2026 | IX error LA03104K (Suresh Uniyal / Sawan Gupta, UST) | Changed by: Vinay Gupta
+            # Node rejects DB default N_TA_O_39936 / SHORT_SRS_CONSEC_SL_OVERLAP on mid/high band cells (mmW M/N/O, C-band Q/S).
+            # Baseline: 39936 only for FDD with collocated TDD, otherwise N_TA_O_STANDARD; Short PUSCH only for low band -> LONG.
+            # Set only if the attribute is in the DB list (ulCaTimeAlignmentMode is G3G4 only). TO REVERT: remove this block.
+            if row.postcell[0] in ['M', 'N', 'O', 'Q', 'S']:
+                if 'ulCaTimeAlignmentMode' in temp_dict: temp_dict['ulCaTimeAlignmentMode'] = '0 (N_TA_O_STANDARD)'
+                if 'puschModeOnFddSCell' in temp_dict: temp_dict['puschModeOnFddSCell'] = '0 (LONG)'
             # energyOptSymAllocRef
             if self.bbversion in 'G3G4':
                 if row.postcell[0] in ['A', 'Q', 'S', 'M', 'N', 'O'] or int(row.bschannelbwdl) < 10:
@@ -366,20 +385,41 @@ get TrStSaCellProfileUeCfg=Base rsrpPCellCandidatePcOffset
         self.xml_set_dict.setdefault(ldn, {}).update(copy.deepcopy(para_dict))
 
     def create_rpc_msg(self) -> list:
+        # Files in load order: 1st MOs (one rpc per MO type under the Function, NRCellCU as the last rpc), 2nd parameters (same split)
+        # File number is fixed by position, so para is always 2nd even when the 1st file is empty
         self.create_mos_msg()
         rpc_msgs = []
-        mo_lists = [('nr_cell_mos', self.xml_mo_list),
-                    ('nr_cell_para', [(ldn, ldn.split(',')[-1].split('=')[0], para) for ldn, para in self.xml_set_dict.items()])]
-        for msg_id, mo_list in mo_lists:
-            if len(mo_list) == 0: continue
-            doc, config = self.main_rcp_msg_start(msg_id=msg_id)
-            me_mo = self.mo_add_form_dict_xml({'managedElementId': self.node}, 'ManagedElement')
-            config.appendChild(me_mo)
-            xml_mos = {'': me_mo}
-            for ldn, moc, para_dict in mo_list: self.add_xml_mo(xml_mos, ldn, moc, para_dict)
-            rpc_msgs.append(doc)
-            self.rpc_parts.append((msg_id, doc))
+        set_list = [(ldn, ldn.split(',')[-1].split('=')[0], para) for ldn, para in self.xml_set_dict.items()]
+        files = [('nr_cell_mos', self.group_by_function_child([_ for _ in self.xml_mo_list if self.function_child(_[0]) != 'NRCellCU'], 'nr_cell_mos') +
+                  [('nr_cell_cu', [_ for _ in self.xml_mo_list if self.function_child(_[0]) == 'NRCellCU'])]),
+                 ('nr_cell_para', self.group_by_function_child(set_list, 'nr_cell_para'))]
+        for index, (label, groups) in enumerate(files, start=1):
+            docs = []
+            for msg_id, mo_list in groups:
+                if len(mo_list) == 0: continue
+                doc, config = self.main_rcp_msg_start(msg_id=msg_id)
+                me_mo = self.mo_add_form_dict_xml({'managedElementId': self.node}, 'ManagedElement')
+                config.appendChild(me_mo)
+                xml_mos = {'': me_mo}
+                for ldn, moc, para_dict in mo_list: self.add_xml_mo(xml_mos, ldn, moc, para_dict)
+                docs.append(doc)
+            if len(docs) == 0: continue
+            rpc_msgs += docs
+            self.rpc_parts.append((index, label, docs))
         return rpc_msgs
+
+    @staticmethod
+    def function_child(ldn: str) -> str:
+        # MO type right under the Function: 'GNBDUFunction=1,UeCC=1,CgSwitch=X' -> 'UeCC'
+        parts = ldn.split(',')
+        return parts[1 if len(parts) > 1 else 0].split('=')[0]
+
+    def group_by_function_child(self, mo_list: list, prefix: str) -> list:
+        groups = {}
+        for item in mo_list: groups.setdefault((item[0].split(',')[0].split('=')[0], self.function_child(item[0])), []).append(item)
+        mocs = [moc for _, moc in groups]
+        return [(F'{prefix}_{moc}' if mocs.count(moc) == 1 else F'{prefix}_{func.replace("Function", "")}_{moc}', items)
+                for (func, moc), items in groups.items()]
 
     def add_xml_mo(self, xml_mos: dict, ldn: str, moc: str, para_dict: dict) -> None:
         parent_ldn = ldn.rsplit(',', 1)[0] if ',' in ldn else ''
@@ -393,6 +433,13 @@ get TrStSaCellProfileUeCfg=Base rsrpPCellCandidatePcOffset
         else:
             xml_mos[parent_ldn].appendChild(xml_mo)
             xml_mos[ldn] = xml_mo
+
+    def mo_add_form_dict_xml(self, para_dict: dict, moname: str = 'ManagedElement', change_me: bool = True):
+        cmo = super().mo_add_form_dict_xml(para_dict, moname, change_me)
+        for key in self.KEEP_EMPTY.get(moname, []):
+            if para_dict.get(key) == '' and len(cmo.getElementsByTagName(key)) == 0:
+                cmo.insertBefore(cmo.ownerDocument.createElement(key), cmo.firstChild if key == list(para_dict)[0] else None)
+        return cmo
 
     def is_empty_value(self, value) -> bool:
         if type(value) is dict: return all(self.is_empty_value(_) for _ in value.values())

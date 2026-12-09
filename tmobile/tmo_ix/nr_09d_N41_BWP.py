@@ -1,18 +1,197 @@
 from .tmo_usid_data import tmo_usid_data
 from .tmo_xml_base import tmo_xml_base
+from .tmo_xml_mos_model import tmo_xml_mos_model
 import re
 
 
-class nr_09d_N41_BWP(tmo_xml_base):
+class nr_09d_N41_BWP(tmo_xml_mos_model, tmo_xml_base):
+    NR10_POST_MOS = True     # 25-Nov-2026 (Amit Kumar, UST): see nr10_post_relations()
+    # 20-Nov-2026 | Changed by: Vinay Gupta | MOS to XML (UST conversion list), MOS kept in BACKUP_SCRIPT
+    # rpc load order (message-id n41bwp_<group>): Delete (old BWP config) -> features -> UE groups -> BWP -> BWPSet -> cells -> Ref
+    RPC_ORDER = ['Feature', 'UeGroup', 'UeCA', 'BWP', 'BWPSet', 'NRCellDU']
+    # 04-Dec-2026 | IX error MCTNH033B (UST) | Changed by: Vinay Gupta
+    # BWPSet refs (BWPs are already created in the n41bwp_BWP rpc) must be in the BWPSet create rpc, node checks
+    # startBWPDlRef / BWPSetCfg refs against allBWPRegularRef at commit. Before they went to n41bwp_Ref -> BWPSet rpc failed.
+    # CaSCellHandlingUeCfg moved from UeGroup to its own rpc (UeCA): its failure rolled back UeServiceGroupDefinition creates.
+    # TO REVERT: remove KEEP_REF line below and 'UeCA' (group='UeCA' -> 'UeGroup' in xml_bwp_settings).
+    KEEP_REF = tmo_xml_mos_model.KEEP_REF | {('BWPSet', 'allBWPRegularRef'), ('BWPSet', 'startBWPDlRef'),
+                                             ('BWPSet', 'startBWPUlRef'), ('BWPSetCfg', 'dynPowerOptRef')}
+    # BW (MHz) -> (BWPSet id, numberOfRBs); odd = 90 MHz: (BWPSet id, numberOfRBs PBWP, numberOfRBs FBWP)
+    BWP_EVEN = {100: (1, 273), 90: (2, 245), 80: (3, 217), 70: (4, 189), 60: (5, 162), 50: (6, 133), 40: (7, 106)}
+    BWP_ODD = {100: (1, 245, 273), 90: (2, 217, 245), 80: (3, 189, 217), 70: (4, 162, 189), 60: (5, 133, 162), 50: (6, 106, 133),
+               40: (7, 78, 106)}
+
     def __init__(self, usid: tmo_usid_data, node: str):
         super().__init__(usid=usid, node=node)
         if len(self.gnbdata) == 0: return
         if len(self.df_gnb_cell.loc[self.df_gnb_cell.addcell].index) == 0: return
         if self.df_gnb_cell.loc[(self.df_gnb_cell.addcell & self.df_gnb_cell.postcell.str.startswith('A'))].shape[0] == 0: return
-        if len(self.df_gnb_cell.loc[(self.df_gnb_cell.postcell.str.startswith('A'))].bschannelbwdl.unique()) < 2: return
+        # 09-Dec-2026 | Asked by: Suresh Uniyal (UST), 3ESA429B single N41 carrier | Changed by: Vinay Gupta
+        # Script was skipped when all A cells had one bandwidth (single carrier). MOS / XML work per cell BW (40-100 MHz),
+        # so a single carrier also needs BWP. TO REVERT: uncomment the line below.
+        # if len(self.df_gnb_cell.loc[(self.df_gnb_cell.postcell.str.startswith('A'))].bschannelbwdl.unique()) < 2: return
         self.script_list += self.bwp_settings()
         if len(self.script_list) > 0:
             self.script_list = self.activity_check('Pre') + self.script_list + self.activity_check('Post')
+            # XML is the main script, the same MOS goes to BACKUP_SCRIPT
+            self.write_backup_script_file(script_list=self.script_list)
+            try:
+                rpcs = self.xml_bwp_settings()
+                self.script_list = [self.rcp_msg_capabilities()] + rpcs + [self.rcp_msg_close()] if len(rpcs) > 0 else []
+                # 25-Nov-2026 (Amit Kumar, UST): scw RP1869 goes to the end of NR10 (see nr10_post_relations)
+                if self.NR10_POST_MOS and len(rpcs) > 0:
+                    self.usid.__dict__.setdefault('nr10_post_mos', {}).setdefault(self.node, []).extend(self.nr10_post_relations())
+            except Exception as e:
+                self.usid.log.info(F'nr_09d_N41_BWP {self.node}: XML not created ({e}), MOS script available in BACKUP_SCRIPT')
+                self.script_list = []
+
+    # 25-Nov-2026 | Requested by: Amit Kumar (UST) | Changed by: Vinay Gupta
+    # scw RP1869 cannot be sent in XML -> same MOS lines added at the end of NR10 when the nr_09d XML is created.
+    # TO REVERT: set NR10_POST_MOS = False.
+    def mos_rp1869(self) -> str:
+        return """// Added - Pre-req to check if the Q1 BWP feature enhancement is set or not for SC RP1869:0.
+get BWPSetUeCfg=2 bwpSwitchingFilterRelaxation$ > $BWPact
+if $BWPact ~ false
+    scw RP1869:0
+fi
+"""
+
+    def nr10_post_relations(self) -> list:
+        return ["""
+####:----------------> nr_09d_N41_BWP: commands not in XML (scw) <----------------:####
+""", self.mos_rp1869()]
+
+    def xml_bwp_settings(self) -> list:
+        """
+        Same BWP configuration as bwp_settings() (MOS), checks done on the node model (see tmo_xml_mos_model).
+        Final state is sent: 26Q1 cleanup (SW > TMO_25_Q4) applied directly, BWPSetUeCfg=3/4 not created.
+        Not in XML (MOS only, BACKUP_SCRIPT): scw RP1869, activity checks.
+        """
+        self.model_init(skip_files=('nr_09d_N41_BWP',))
+        du, cucp = 'GNBDUFunction=1', 'GNBCUCPFunction=1'
+        a_du = self.find(r'GNBDUFunction=1,NRCellDU=A', 'NRCellDU')
+        if len(a_du) == 0: return []
+
+        def cell_bw(cell):
+            sc = self.get(cell, 'nRSectorCarrierRef')
+            bw = str(self.get(sc, 'bSChannelBwDL') or '') if sc else ''
+            return int(bw) if bw.isdigit() else None
+        cell_bws = {cell: cell_bw(cell) for cell in a_du}
+        ul_grant = len(self.find(r'BWPSetUeCfg=UL_Grant$', 'BWPSetUeCfg')) > 0
+        cells40 = [c for c, bw in cell_bws.items() if bw in [40, 50, 60, 70, 80, 90, 100]]
+        if len(cells40) == 0: return []
+        feature = lambda cxc: self.x_set(F'SystemFunctions=1,Lm=1,FeatureState={cxc}', {'featureState': 'ACTIVATED'},
+                                         force=True, group='Feature')
+
+        # BW_P_40M_OR_HIGHER: remove old BWP config, DACM UE group, service groups
+        feature('CXC4012606')
+        for cell in cells40: self.x_unset(cell, ['bWPRef', 'bWPSetRef'])
+        for ldn in self.find(r'UeServiceGroupDefinition=', 'UeServiceGroupDefinition'): self.x_delete(ldn)
+        for ldn in self.find(r'GNBDUFunction=1,BWPSet=', 'BWPSet'): self.x_delete(ldn)
+        for ldn in self.find(r'GNBDUFunction=1,BWP=', 'BWP'): self.x_delete(ldn)
+        ldn = F'{cucp},UeGroupSelection=1,UeGroupSelectionProfile=2'
+        if not self.exists(ldn):
+            self.x_set(ldn, {'ueGroupId': '2', 'ueGroupPriority': '15', 'selectionCriteria': '5qi>=5'}, create=True, group='UeGroup')
+        ca_cfgs = self.find(r'GNBDUFunction=1,UeCA=1,CaSCellHandling=.*,CaSCellHandlingUeCfg=', 'CaSCellHandlingUeCfg')
+        lists = [self.get(_, 'ueGroupList') for _ in ca_cfgs]
+        if not any(re.search('1.*2', ' '.join(_ if isinstance(_, list) else [str(_)])) for _ in lists if _ is not None):
+            ldn = F'{du},UeCA=1,CaSCellHandling=1,CaSCellHandlingUeCfg=SA'
+            if not self.exists(ldn):
+                self.x_set(ldn, {'sCellActDeactDataThres': '100', 'sCellActDeactDataThresHyst': '20', 'sCellDeactDelayTimer': '80',
+                                 'sCellActProhibitTimer': '10', 'sCellDeactProhibitTimer': '250', 'ueGroupList': ['1', '2']},
+                           create=True, group='UeCA')
+        self.x_set_all(r'UeGroupSelectionProfile=2$', 'UeGroupSelectionProfile', {'selectionCriteria': '5qi>=5'}, group='UeGroup')
+        self.x_set_all(r'CaSCellHandlingUeCfg=SA$', 'CaSCellHandlingUeCfg', {'ueGroupList': ['1', '2']}, group='UeCA')
+        for sid, crit, gid, prio, label in [('1', '5qi==1', '10', '100', 'R16VoNR'), ('2', 'rfsp==200', '11', '101', 'Allowlist Data'),
+                                            ('3', '5qi==1 && rfsp==200', '12', '102', 'Allowlist VoNR')]:
+            self.x_set(F'{cucp},UeGroupSelection=1,UeServiceGroupDefinition={sid}', {
+                'selectionCriteria': crit, 'ueServiceGroupId': gid, 'ueServiceGroupPriority': prio, 'userLabel': label},
+                create=True, group='UeGroup')
+
+        # BWP / BWPSet per bandwidth (90 MHz = odd, partial + full BWP), cells point to the initial BWPs
+        new_sw = self.usid.client.software.swname[:9] > 'TMO_25_Q4'
+        for odd in [False, True]:
+            for cell in sorted(c for c in cells40 if (cell_bws[c] == 90) == odd):
+                bw = cell_bws[cell]
+                bws = (self.BWP_ODD if odd else self.BWP_EVEN)[bw][0]
+                if not self.exists(F'{du},BWP=BW{bw}_Init_DL'): self.xml_bwp_conf(bw, odd, new_sw)
+                else: self.xml_bwp_rbs(bw, odd)
+                self.x_set(cell, {'bWPRef': [F'{du},BWP=BW{bw}_Init_DL', F'{du},BWP=BW{bw}_Init_UL'], 'bWPSetRef': F'{du},BWPSet={bws}'},
+                           group='NRCellDU')
+                if 'CaSCellHandling' not in str(self.get(cell, 'caSCellHandlingRef') or ''):
+                    self.x_set(cell, {'caSCellHandlingRef': F'{du},UeCA=1,CaSCellHandling=1'}, group='NRCellDU')
+
+        # UL_Grant BWPSetUeCfg (only when it was on the node before)
+        if ul_grant:
+            for bwpset in self.find(r'GNBDUFunction=1,BWPSet=[^,]+$', 'BWPSet'):
+                cfgs = self.find(F'^{re.escape(bwpset)},BWPSetUeCfg=1,BWPSetCfg=', 'BWPSetCfg')
+                src = {2: [('0', '0')], 4: [('0', '0'), ('1', '2')]}.get(len(cfgs), [])
+                if len(src) == 0: continue
+                self.x_set(F'{bwpset},BWPSetUeCfg=UL_Grant', {'ueGroupList': ['6']}, create=True, group='BWPSet')
+                for new_id, old_id in src:
+                    old = F'{bwpset},BWPSetUeCfg=1,BWPSetCfg={old_id}'
+                    self.x_set(F'{bwpset},BWPSetUeCfg=UL_Grant,BWPSetCfg={new_id}', {
+                        'bWPDlRef': self.get(old, 'bWPDlRef'), 'bWPUlRef': self.get(old, 'bWPUlRef')}, create=True, group='BWPSet')
+        return self.build_rpc_list(msg_prefix='n41bwp', group_order=self.RPC_ORDER)
+
+    def xml_bwp_rbs(self, bw: int, odd: bool) -> None:
+        du = 'GNBDUFunction=1'
+        if odd:
+            _, rbs, rbs_full = self.BWP_ODD[bw]
+            self.x_set_all(F'{du},BWP=BW{bw}', 'BWP', {'numberOfRBs': str(rbs)}, group='BWP')
+            self.x_set_all(F'{du},BWP=BW{bw}.*_FBWP$', 'BWP', {'numberOfRBs': str(rbs_full)}, group='BWP')
+        else:
+            self.x_set_all(F'{du},BWP=BW{bw}', 'BWP', {'numberOfRBs': str(self.BWP_EVEN[bw][1])}, group='BWP')
+
+    def xml_bwp_conf(self, bw: int, odd: bool, new_sw: bool) -> None:
+        du = 'GNBDUFunction=1'
+        bws = (self.BWP_ODD if odd else self.BWP_EVEN)[bw][0]
+        bwp = lambda name: F'{du},BWP=BW{bw}_{name}'
+        self.x_set(F'SystemFunctions=1,Lm=1,FeatureState=CXC4012607', {'featureState': 'ACTIVATED'}, force=True, group='Feature')
+        if odd:
+            self.x_set_all(r'NRCellDU=', 'NRCellDU', {'improvedUlInSparseBwp': 'true', 'maxNoOfUeInSparseBwp': '900',
+                                                      'poorRadioQualDciBwpSwitchThr': '18', 'qualHystDciBwpSwitch': '3'}, group='NRCellDU')
+        sfx = ['_PBWP', '_FBWP'] if odd else ['']
+        names = ['Init_DL', 'Init_UL'] + [F'{t}{s}' for s in sfx for t in ['DenseSS_DL', 'DenseSS_UL', 'SparseSS_DL', 'SparseSS_UL']]
+        for name in names: self.x_set(bwp(name), {}, create=True, group='BWP')
+        self.xml_bwp_rbs(bw, odd)
+        self.x_set_all(F'{du},BWP=BW{bw}', 'BWP', {'isInitialBwp': 'false'}, group='BWP')
+        for name in ['Init_DL', 'Init_UL']: self.x_set(bwp(name), {'isInitialBwp': 'true'}, group='BWP')
+        for pattern in [F'{du},BWP=BW{bw}_Init_UL', F'{du},BWP=BW{bw}_DenseSS_UL', F'{du},BWP=BW{bw}_SparseSS_UL']:
+            self.x_set_all(pattern, 'BWP', {'bwpContext': 'UPLINK'}, group='BWP')
+
+        bset = F'{du},BWPSet={bws}'
+        p = sfx[0]
+        regular = ([bwp(F'{t}{s}') for s in ['_FBWP', '_PBWP'] for t in ['DenseSS_DL', 'DenseSS_UL', 'SparseSS_DL', 'SparseSS_UL']]
+                   if odd else [bwp(_) for _ in ['DenseSS_DL', 'DenseSS_UL', 'SparseSS_DL', 'SparseSS_UL']])
+        if odd: regular = sorted(regular, key=lambda _: (_.split('_')[-3], _.split('_')[-2], _.split('_')[-1]))
+        self.x_set(bset, {'allBWPRegularRef': regular, 'startBWPDlRef': bwp(F'DenseSS_DL{p}'), 'startBWPUlRef': bwp(F'DenseSS_UL{p}')},
+                   create=True, group='BWPSet')
+        self.x_set(F'{bset},DynPowerOpt=1', {'upDlThreshold': '100', 'upUlThreshold': '100'}, create=True, group='BWPSet')
+        self.x_set(F'{bset},DynPowerOpt=2', {'upDlThreshold': '30', 'upUlThreshold': '30'}, create=True, group='BWPSet')
+        # BWPSetUeCfg: (id, userLabel, ueConfGroupList, bwpSwitchingFilterRelaxation, DynPowerOpt of sparse BWP)
+        ue_cfgs = [('1', 'R16Data', None, None, '1'), ('2', 'AllowlistData', ['11'], 'true', '1'),
+                   ('3', '' if odd else 'AllowlistVoNR', ['12'], 'true', '2'), ('4', 'R16VoNR', ['10'], None, '2')]
+        for cfg_id, label, conf_groups, relax, dpo in ue_cfgs:
+            ue = F'{bset},BWPSetUeCfg={cfg_id}'
+            attrs = {'userLabel': label} if label else {}
+            if conf_groups: attrs['ueConfGroupList'] = conf_groups
+            if relax: attrs['bwpSwitchingFilterRelaxation'] = relax
+            self.x_set(ue, attrs, create=True, group='BWPSet')
+            for n, (kind, s) in enumerate([(k, s) for s in sfx for k in ['DenseSS', 'SparseSS']]):
+                cfg = {'bWPDlRef': bwp(F'{kind}_DL{s}'), 'bWPUlRef': bwp(F'{kind}_UL{s}')}
+                if kind == 'SparseSS': cfg['dynPowerOptRef'] = F'{bset},DynPowerOpt={dpo}'
+                self.x_set(F'{ue},BWPSetCfg={n}', cfg, create=True, group='BWPSet')
+        if new_sw:
+            # 26Q1 BWP Nationwide Cleanup (BWP_Modify_DPO)
+            self.x_set(F'{bset},BWPSetUeCfg=1', {'bwpSwitchingFilterRelaxation': 'true', 'userLabel': 'R15_R16_Data'}, group='BWPSet')
+            self.x_set(F'{bset},BWPSetUeCfg=3', {'bwpSwitchingFilterRelaxation': 'true'}, group='BWPSet')
+            for cfg_id in ['1', '3']:
+                if self.exists(F'{bset},BWPSetUeCfg=2,BWPSetCfg={cfg_id}'):
+                    self.x_set(F'{bset},BWPSetUeCfg=2,BWPSetCfg={cfg_id}', {'dynPowerOptRef': F'{bset},DynPowerOpt=2'}, group='BWPSet')
+            self.x_set(F'{bset},BWPSetUeCfg=2', {'userLabel': 'R15_R16_VoNR', 'ueGroupList': ['1'], 'ueConfGroupList': []}, group='BWPSet')
+            self.x_delete(F'{bset},BWPSetUeCfg=3')
+            self.x_delete(F'{bset},BWPSetUeCfg=4')
 
     def bwp_settings(self):
         lines = ["""
@@ -571,12 +750,7 @@ if $UL_Grant_Var = Yes
     UL_Grant_create_1
 fi
 
-// Added - Pre-req to check if the Q1 BWP feature enhancement is set or not for SC RP1869:0.
-get BWPSetUeCfg=2 bwpSwitchingFilterRelaxation$ > $BWPact
-if $BWPact ~ false
-    scw RP1869:0
-fi
-
+""" + self.mos_rp1869() + """
                  """]
 
         if self.usid.client.software.swname[:9] > 'TMO_25_Q4':

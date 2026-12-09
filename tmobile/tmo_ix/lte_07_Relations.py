@@ -1,14 +1,35 @@
+import copy
 from .tmo_usid_data import tmo_usid_data
 from .tmo_xml_base import tmo_xml_base
 
 
 class lte_07_Relations(tmo_xml_base):
+    # rpc load order (message-id per relation type under the cell)
+    RPC_ORDER = ['GUtranFreqRelation', 'GeranFreqGroupRelation']
+    # 19-Nov-2026 | Requested by: Amit Kumar (UST) | Changed by: Vinay Gupta
+    # MO references in lte_07 XML are sent without the "ManagedElement=<node>," prefix (intra and inter).
+    # Only lte_07 for now; other XML scripts still use the common tmo_xml_base behaviour.
+    # TO REVERT: set REF_WITHOUT_ME_PREFIX = False (prefix comes back, no other change needed).
+    # 24-Nov-2026 | Requested by: Amit Kumar (UST) | Changed by: Vinay Gupta
+    # REVERTED: node rejected refs without the prefix (rpc-error invalid-value on gUtranSyncSignalFrequencyRef,
+    # message-id relations_GUtranFreqRelation). "ManagedElement=<node>," added back -> set to False.
+    REF_WITHOUT_ME_PREFIX = False
+
     def __init__(self, usid: tmo_usid_data, node: str):
         super().__init__(usid=usid, node=node)
         if len(self.enbdata) == 0: return
         self.motype = 'Lrat'
+        self.xml_mo_list = []
         self.script_list += self.gutra_relations_mos()
         self.script_list += self.geran_relations_mos()
+        if len(self.xml_mo_list) == 0: return
+        # XML is the main script, the same MOS goes to BACKUP_SCRIPT
+        self.write_backup_script_file(script_list=self.script_list)
+        try:
+            self.script_list = [self.rcp_msg_capabilities()] + self.create_rpc_msg() + [self.rcp_msg_close()]
+        except Exception as e:
+            self.usid.log.info(F'lte_07_Relations {self.node}: XML not created ({e}), MOS script available in BACKUP_SCRIPT')
+            self.script_list = []
 
     def gutra_relations_mos(self):
         lines = []
@@ -77,6 +98,52 @@ class lte_07_Relations(tmo_xml_base):
             lines = [F'####:----------------> GeranFreqGroupRelation & GeranCellRelation <----------------:####'] + lines + \
                     ['', '']
         return lines
+
+    def create_mos_script_from_dict(self, para_dict, moname, moc='', change_me=True) -> list:
+        # Every crn also kept for XML
+        if len(moc) > 0: self.xml_mo_list.append((moc, self.get_end_moc(moc), copy.deepcopy(para_dict)))
+        return super().create_mos_script_from_dict(para_dict, moname, moc, change_me)
+
+    def create_rpc_msg(self) -> list:
+        # Same MO created more than once in MOS -> one XML MO, parameters merged
+        mos = {}
+        for ldn, moc, para_dict in self.xml_mo_list: mos.setdefault(ldn, (moc, {}))[1].update(para_dict)
+        groups = {}
+        for ldn, (moc, para_dict) in mos.items(): groups.setdefault(ldn.split(',')[2].split('=')[0], []).append((ldn, moc, para_dict))
+        rpc_msgs = []
+        for group in sorted(groups, key=lambda _: self.RPC_ORDER.index(_) if _ in self.RPC_ORDER else len(self.RPC_ORDER)):
+            doc, config = self.main_rcp_msg_start(msg_id=F'relations_{group}')
+            me_mo = self.mo_add_form_dict_xml({'managedElementId': self.node}, 'ManagedElement')
+            config.appendChild(me_mo)
+            xml_mos = {'': me_mo}
+            for ldn, moc, para_dict in groups[group]: self.add_xml_mo(xml_mos, ldn, moc, para_dict)
+            rpc_msgs.append(doc)
+        return rpc_msgs
+
+    def add_xml_mo(self, xml_mos: dict, ldn: str, moc: str, para_dict: dict) -> None:
+        parent_ldn = ldn.rsplit(',', 1)[0] if ',' in ldn else ''
+        if parent_ldn not in xml_mos: self.add_xml_mo(xml_mos, parent_ldn, parent_ldn.split(',')[-1].split('=')[0], {})
+        moc_id = self.get_moc_id(moc=moc)
+        para = {moc_id: ldn.split('=')[-1]} | {k: v for k, v in para_dict.items() if k.lower() != moc_id.lower() and
+                                              not (type(v) in [dict, list] and self.is_empty_value(v))}
+        xml_mo = self.mo_add_form_dict_xml(para, moc)
+        if ldn in xml_mos:
+            for child in [_ for _ in xml_mo.childNodes if _.nodeType == 1 and _.tagName != moc_id]: xml_mos[ldn].appendChild(child)
+        else:
+            xml_mos[parent_ldn].appendChild(xml_mo)
+            xml_mos[ldn] = xml_mo
+
+    def is_empty_value(self, value) -> bool:
+        if type(value) is dict: return all(self.is_empty_value(_) for _ in value.values())
+        if type(value) is list: return all(self.is_empty_value(_) for _ in value)
+        return value is None or self.check_text_element(str(value)) in ['', 'None']
+
+    def check_text_element(self, in_str, change_me=True):
+        # 19-Nov-2026 (Amit Kumar, UST): drop "ManagedElement=<node>," from XML values, see REF_WITHOUT_ME_PREFIX
+        val = super().check_text_element(in_str, change_me)
+        prefix = F'ManagedElement={self.node},'
+        if self.REF_WITHOUT_ME_PREFIX and val.startswith(prefix): val = val[len(prefix):]
+        return val
 
     def gutra_network(self):
         lines = []

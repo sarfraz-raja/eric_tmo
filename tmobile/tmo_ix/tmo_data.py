@@ -298,5 +298,92 @@ func PreempMob
   done
 endfunc
 
+func RACHBackoffProfile
+	pr RandomAccessProfile=Default
+	if $nr_of_mos != 0
+		return
+	else
+		crn GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default
+		backoffIndicationRar 1
+		boostCfra 50
+		maxNoOfPreambles 90
+		powerRampingStep 2
+		powerRampingStepHighPriority 3
+		prioritizationForAccessId 0
+		rarProtectionLevel 92
+		scalingFactorBi 2
+		userLabel
+		end
+
+		crn GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_dynamic_balanced
+		backoffIndicationRar 1
+		boostCfra 50
+		maxNoOfPreambles 110
+		powerRampingStep 1
+		powerRampingStepHighPriority 3
+		prioritizationForAccessId 1
+		rarProtectionLevel 76
+		scalingFactorBi 2
+		userLabel
+		end
+	fi
+endfunc
+
+func AutoObserAssurance
+	ma du_events SystemFunctions=1,PmEventM=1,EventProducer=DU,EventGroup=PROPRIETARY,EventType=DuPerUeRbCombinedTrafficRepAggr10
+	ma du_events SystemFunctions=1,PmEventM=1,EventProducer=DU,EventGroup=PROPRIETARY,EventType=DuProcUeContextModification
+	ma du_events SystemFunctions=1,PmEventM=1,EventProducer=DU,EventGroup=CCTR,EventType=DuProcUeContextModification
+	ma du_events SystemFunctions=1,PmEventM=1,EventProducer=DU,EventGroup=PROPRIETARY,EventType=DuPerCellUlConfGrant
+	ma du_events SystemFunctions=1,PmEventM=1,EventProducer=DU,EventGroup=PROPRIETARY,EventType=DuProcUeContextRelease
+	ma du_events SystemFunctions=1,PmEventM=1,EventProducer=DU,EventGroup=CCTR,EventType=DuProcUeContextRelease
+	ma du_events SystemFunctions=1,PmEventM=1,EventProducer=DU,EventGroup=PROPRIETARY,EventType=DuSectorCarrierNoPowerDetect
+	ma du_events SystemFunctions=1,PmEventM=1,EventProducer=DU,EventGroup=PROPRIETARY,EventType=DuPositioningAssistanceInformationControl
+	ma du_events SystemFunctions=1,PmEventM=1,EventProducer=DU,EventGroup=PROPRIETARY,EventType=DuPositioningAssistanceInformationFeedback
+	ma du_events SystemFunctions=1,PmEventM=1,EventProducer=DU,EventGroup=PROPRIETARY,EventType=DuSectorCarrierNoPowerRecovery
+	set PmEventM=1,EventProducer=DU,PriorityEventLossMitigation= priorityHighEventRef du_events
+	get PmEventM=1,EventProducer=DU,PriorityEventLossMitigation= priorityHighEventRef
+	mr du_events
+
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=PROPRIETARY,EventType=CuCpProcNrHoExeIn
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=CCTR,EventType=CuCpProcNrHoExeIn
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=PROPRIETARY,EventType=CuCpDrbSuspend
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=CCTR,EventType=CuCpDrbSuspend
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=PROPRIETARY,EventType=CuCpProcNrScellUpdate
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=CCTR,EventType=CuCpProcNrScellUpdate
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=PROPRIETARY,EventType=CuCpMeasurementReportSaEval
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=PROPRIETARY,EventType=CuCpProcEndcMnHoKeepSn
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=CCTR,EventType=CuCpProcEndcMnHoKeepSn
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=PROPRIETARY,EventType=CuCpPerUePuemEndcReport
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=PROPRIETARY,EventType=CuCpPerUePuemSaReport
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=PROPRIETARY,EventType=CuCpEcidMeasurementInitiationRequest
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=PROPRIETARY,EventType=CuCpEcidMeasurementInitiationResponse
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=PROPRIETARY,EventType=CuCpProcMnNrdcRelease
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=CCTR,EventType=CuCpProcMnNrdcRelease
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=PROPRIETARY,EventType=CuCpPrioBasedAdmControl
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=PROPRIETARY,EventType=CuCpEcidMeasurementFailureIndication
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=PROPRIETARY,EventType=CuCpProcSnNrdcModification
+	ma cucp_events SystemFunctions=1,PmEventM=1,EventProducer=CUCP,EventGroup=STANDARDIZED,EventType=CuCpRrcUeAssistanceInformation
+	set PmEventM=1,EventProducer=CUCP,PriorityEventLossMitigation= priorityHighEventRef cucp_events
+	get PmEventM=1,EventProducer=CUCP,PriorityEventLossMitigation= priorityHighEventRef
+	mr cucp_events
+
+	ma cuup_events SystemFunctions=1,PmEventM=1,EventProducer=CUUP,EventGroup=PROPRIETARY,EventType=CuUpProcEndcNrUlPrimaryCgSwitch
+	ma cuup_events SystemFunctions=1,PmEventM=1,EventProducer=CUUP,EventGroup=PROPRIETARY,EventType=CuUpProcSnNrdcUlPrimaryCgSwitch
+	ma cuup_events SystemFunctions=1,PmEventM=1,EventProducer=CUUP,EventGroup=PROPRIETARY,EventType=CuUpProhibitTimerRefuseUlPrimaryCgSwitch
+	ma cuup_events SystemFunctions=1,PmEventM=1,EventProducer=CUUP,EventGroup=PROPRIETARY,EventType=CuUpDrbRelease
+	set PmEventM=1,EventProducer=CUUP,PriorityEventLossMitigation= priorityHighEventRef cuup_events
+	get PmEventM=1,EventProducer=CUUP,PriorityEventLossMitigation= priorityHighEventRef
+	mr cuup_events
+	
+	get CXC4012884 featureState
+	set CXC4012884 featureState 1
+	hget PriorityEventLossMitigation= mitigationActivationState
+	set PmEventM=1,EventProducer=.*,PriorityEventLossMitigation= mitigationActivationState 1
+	hget ,PriorityEventLossMitigation= mitigationMechanisms
+	set PmEventM=1,EventProducer=.*,PriorityEventLossMitigation= mitigationMechanisms 0
+endfunc
+
+####:--------------------------------:####
+
 """]
     return lines

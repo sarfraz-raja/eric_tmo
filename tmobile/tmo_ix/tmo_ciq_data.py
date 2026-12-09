@@ -178,7 +178,7 @@ class tmo_ciq_data:
             ]
         else:
             dl_ul_delay_att = [['0', '0', '0', '0'], ['0', '0', '0', '0'], ['0', '0', '0', '0'], ['0', '0', '0', '0']]
-        rrutype = str(row.rrutype).upper().split(',')
+        rrutype = [self.radio_name(_) for _ in str(row.rrutype).upper().split(',')]
         rrutype.sort()
         # 'cell', 'celltype', 'latitude', 'longitude', 'userlabel', 'eutrancellcoverage', 'dl_ul_delay_att', 'rrutype'
         temp_list = [row.eutrancellfddid, cell_type, lat, longg, ulabel, eutcellcov, dl_ul_delay_att, rrutype]
@@ -205,10 +205,20 @@ class tmo_ciq_data:
         else:
             dl_ul_delay_att = [['0', '0', '0', '0'], ['0', '0', '0', '0'], ['0', '0', '0', '0'], ['0', '0', '0', '0']]
         ch_bw = str(int(int(row.bschannelbwdl)/1000))
-        radiotype = str(row.radiotype).upper().split(',')
+        radiotype = [self.radio_name(_) for _ in str(row.radiotype).upper().split(',')]
         radiotype.sort()
         # 'cell', 'bschannelbwul', 'celltype', 'dl_ul_delay_att', 'radiotype'
         return [row.gutrancell, ch_bw, ch_bw, 'ASS' if row.arfcndl == row.arfcnul else '5GNR', dl_ul_delay_att, radiotype]
+
+    @staticmethod
+    def radio_name(radio: str) -> str:
+        """
+        09-Dec-2026 | Asked by: Suresh Uniyal (UST), 4BS0487A | Changed by: Vinay Gupta
+        CIQ radio type AIR_6419_B41 / AIR 6419 B41 -> AIR6419_B41 (same as AIR6419_B41), so the 'AIR6419' checks match.
+        Before: AIR_6419 was built as a 4-port radio (RfBranch / AntennaUnitGroup) instead of AIR.
+        TO REVERT: return radio unchanged.
+        """
+        return re.sub(r'^AIR[\s_-]+(?=\d)', 'AIR', radio.strip())
 
     def get_gfreqgroop_for_bcch(self, bcch):
         gfreqgroup_gfreq = {

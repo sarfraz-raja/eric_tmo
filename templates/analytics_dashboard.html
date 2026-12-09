@@ -1,0 +1,694 @@
+{% comment %} 09-Dec-2026 Home page analytics dashboard. TO REVERT: is file ka include index.html se hatao {% endcomment %}
+{{ analytics|json_script:"mxa-data" }}
+<div id="mxa" class="mxa">
+<style>
+#mxa{--surface:#fff;--plane:#f6fbf8;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--ring:rgba(11,11,11,.10);
+  --s1:#257de0;--s1d:#1b64be;--brand:#143b64;--ok:#0aac23;--okt:#006c10;--warn:#fbb315;--bad:#dc3c3d;--badt:#b42324;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);font-size:13px;margin:-8px 0 24px}
+#mxa *{box-sizing:border-box}
+#mxa .hdr{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px;margin-bottom:12px}
+#mxa h3{font-size:20px;font-weight:600;margin:0;color:var(--brand)}
+#mxa .sub{color:var(--ink2);font-size:12px;margin-top:2px}
+#mxa .chips-fresh{display:flex;gap:6px;flex-wrap:wrap}
+#mxa .fresh{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:3px 10px;font-size:11.5px;color:var(--ink2)}
+#mxa .fresh b{color:var(--ink);font-weight:600}
+#mxa .btn-x{border:1px solid var(--ring);background:var(--surface);color:var(--ink);border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;line-height:1.2}
+#mxa .btn-x:hover{background:#eef4fb}
+#mxa .btn-x.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+#mxa .filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--surface);border:1px solid var(--ring);border-radius:10px;padding:10px 12px;margin-bottom:8px;position:sticky;top:56px;z-index:5}
+#mxa .seg{display:inline-flex;border:1px solid var(--ring);border-radius:6px;overflow:hidden}
+#mxa .seg button{border:0;background:var(--surface);padding:5px 9px;font-size:12px;cursor:pointer;color:var(--ink);border-right:1px solid var(--ring)}
+#mxa .seg button:last-child{border-right:0}
+#mxa .seg button.on{background:var(--brand);color:#fff;font-weight:600}
+#mxa select,#mxa input[type=date],#mxa input[type=search]{border:1px solid var(--ring);border-radius:6px;padding:4px 6px;font-size:12px;background:var(--surface);color:var(--ink);height:29px;max-width:170px}
+#mxa input[type=search]{width:150px}
+#mxa .flabel{font-size:11px;color:var(--ink2);margin-right:-4px}
+#mxa .actchips{display:flex;gap:6px;flex-wrap:wrap;min-height:4px;margin-bottom:8px}
+#mxa .chip{background:#e3eefb;color:var(--brand);border-radius:12px;padding:2px 4px 2px 10px;font-size:12px;display:inline-flex;align-items:center;gap:4px}
+#mxa .chip button{border:0;background:transparent;cursor:pointer;color:var(--brand);font-size:14px;line-height:1;padding:0 4px}
+#mxa .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px;margin-bottom:12px}
+#mxa .kpi{background:var(--surface);border:1px solid var(--ring);border-radius:10px;padding:12px 14px;min-height:92px}
+#mxa .kpi .l{font-size:12px;color:var(--ink2)}
+#mxa .kpi .v{font-size:24px;font-weight:600;margin:4px 0 2px;line-height:1.1}
+#mxa .kpi .d{font-size:11.5px;color:var(--ink2)}
+#mxa .grid{display:grid;gap:12px;margin-bottom:12px}
+#mxa .g-2-1{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+#mxa .g-3-2{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+#mxa .g-1-1{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#mxa .g-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:1100px){#mxa .g-2-1,#mxa .g-3-2,#mxa .g-1-1,#mxa .g-3{grid-template-columns:minmax(0,1fr)}}
+#mxa .card{background:var(--surface);border:1px solid var(--ring);border-radius:10px;padding:14px 16px;min-width:0}
+#mxa .card h4{font-size:14px;font-weight:600;margin:0}
+#mxa .card .cs{font-size:11.5px;color:var(--ink2);margin:2px 0 10px}
+#mxa .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--ink2);margin-bottom:6px}
+#mxa .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+#mxa svg text{font-family:inherit}
+#mxa .empty{color:var(--ink2);padding:30px 0;text-align:center}
+#mxa .hb{display:grid;grid-template-columns:minmax(70px,max-content) 1fr auto;gap:6px 8px;align-items:center}
+#mxa .hb .row{display:contents;cursor:pointer}
+#mxa .hb .lab{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:160px}
+#mxa .hb .trk{height:14px;position:relative}
+#mxa .hb .bar{height:14px;border-radius:0 4px 4px 0;background:var(--s1);min-width:2px}
+#mxa .hb .val{font-size:12px;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#mxa .hb .val small{color:var(--ink2);margin-left:6px}
+#mxa .hb .row:hover .lab{text-decoration:underline}
+#mxa .hb .row.sel .lab{font-weight:700;color:var(--brand)}
+#mxa table.t{width:100%;border-collapse:collapse;font-size:12px}
+#mxa table.t th{text-align:left;font-weight:600;color:var(--ink2);border-bottom:1px solid var(--axis);padding:6px 6px;white-space:nowrap;cursor:pointer;user-select:none;font-size:11.5px}
+#mxa table.t th.n,#mxa table.t td.n{text-align:right;font-variant-numeric:tabular-nums}
+#mxa table.t td{border-bottom:1px solid var(--grid);padding:6px 6px;white-space:nowrap}
+#mxa table.t tbody tr{cursor:pointer}
+#mxa table.t tbody tr:hover{background:#f3f8fe}
+#mxa table.t tr.muted td{color:#9a9a9a}
+#mxa table.t tr.sel td{background:#e3eefb}
+#mxa table.t thead,#mxa table.t thead tr,#mxa table.t th{background:transparent!important;color:var(--ink2)!important;text-align:left!important;padding:6px!important;height:auto!important;vertical-align:bottom!important;text-transform:none!important;letter-spacing:0!important;font-size:11.5px!important;font-weight:600!important}
+#mxa table.t td{text-align:left!important;padding:6px!important;height:auto!important;vertical-align:middle!important;color:var(--ink);background:transparent;font-size:12px!important;line-height:1.35!important}
+#mxa table.t th.n,#mxa table.t td.n{text-align:right!important}
+#mxa table.t tr.muted td{color:#8a8a8a!important;white-space:normal}
+#mxa table.t tr.sel td{background:#e3eefb!important}
+#mxa table.t tbody tr:hover td{background:#f3f8fe}
+#mxa .dot{width:8px!important;height:8px!important;min-width:8px;border-radius:50%;display:inline-block;padding:0!important;margin:0!important}
+#mxa select{min-width:90px}
+#mxa .tw{overflow-x:auto}
+#mxa .ib{display:inline-block;height:8px;border-radius:0 3px 3px 0;background:var(--s1);vertical-align:middle;margin-left:6px}
+#mxa .st{display:inline-flex;align-items:center;gap:4px;font-size:11.5px}
+#mxa .st i{width:8px;height:8px;border-radius:50%;display:inline-block}
+#mxa .pager{display:flex;justify-content:space-between;align-items:center;margin-top:8px;color:var(--ink2);font-size:12px}
+#mxa .heat{display:grid;grid-template-columns:34px repeat(24,minmax(0,1fr));gap:2px;font-size:10.5px;color:var(--ink2)}
+#mxa .heat .c{height:20px;border-radius:3px;background:#f2f5f9}
+#mxa .heat .h{text-align:center}
+#mxa .ramp{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink2);margin-top:8px}
+#mxa .ramp span.r{display:inline-block;width:120px;height:8px;border-radius:4px;background:linear-gradient(90deg,#cce3fd,#84b9f3,#338ced,#2370cd,#0e3d7e)}
+#mxa .ins{list-style:none;padding:0;margin:0}
+#mxa .ins li{padding:7px 0;border-bottom:1px solid var(--grid);font-size:12.5px;line-height:1.4}
+#mxa .ins li:last-child{border-bottom:0}
+#mxa .ins li::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--brand);margin-right:8px;vertical-align:2px}
+#mxa .seg100{display:flex;height:22px;gap:2px;margin:6px 0 10px}
+#mxa .seg100 div{height:100%}
+#mxa .seg100 div:first-child{border-radius:4px 0 0 4px} #mxa .seg100 div:last-child{border-radius:0 4px 4px 0}
+#mxa .stline{display:flex;justify-content:space-between;font-size:12px;padding:3px 0}
+#mxa .detail{margin-top:12px;border-top:2px solid var(--brand);padding-top:10px}
+#mxa-tip{position:fixed;z-index:9999;pointer-events:none;background:#191919;color:#fff;font:12px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:7px 10px;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.2);display:none;max-width:280px}
+#mxa-tip b{font-weight:600}
+</style>
+
+<div class="hdr">
+  <div>
+    <h3>Network Scripting Analytics</h3>
+    <div class="sub" id="mxa-sub"></div>
+  </div>
+  <div class="chips-fresh" id="mxa-fresh"></div>
+</div>
+
+<div class="filters" id="mxa-filters">
+  <span class="flabel">Period</span>
+  <div class="seg" id="mxa-preset">
+    <button data-p="7">7D</button><button data-p="30">30D</button><button data-p="90">90D</button><button data-p="180">6M</button><button data-p="365">1Y</button><button data-p="ytd">YTD</button><button data-p="all">All</button>
+  </div>
+  <input type="date" id="mxa-from" title="From date"><input type="date" id="mxa-to" title="To date">
+  <span class="flabel" id="mxa-app-l">Operator</span><select id="mxa-app"><option value="">All operators</option></select>
+  <span class="flabel">Market</span><select id="mxa-market"><option value="">All markets</option></select>
+  <span class="flabel">Software</span><select id="mxa-sw"><option value="">All releases</option></select>
+  <span class="flabel">Status</span><select id="mxa-status"><option value="">All</option><option value="C">Completed</option><option value="F">Failed</option><option value="R">Queued / running</option></select>
+  <input type="search" id="mxa-q" placeholder="Search site ID">
+  <button class="btn-x" id="mxa-reset" title="Clear all filters">Reset</button>
+  <button class="btn-x" id="mxa-csv" title="Download filtered jobs as CSV">Export CSV</button>
+</div>
+<div class="actchips" id="mxa-chips"></div>
+
+<div class="kpis" id="mxa-kpis"></div>
+
+<div class="grid g-2-1">
+  <div class="card"><h4>Script volume over time</h4><div class="cs" id="mxa-trend-sub"></div>
+    <div class="legend"><span><span class="sw" style="background:var(--ok)"></span>Completed</span><span><span class="sw" style="background:var(--bad)"></span>Failed</span><span><span class="sw" style="background:var(--warn)"></span>Queued / running</span></div>
+    <div id="mxa-trend"></div></div>
+  <div class="card"><h4>Highlights</h4><div class="cs">For the selected period and filters</div><div id="mxa-stbox"></div><ul class="ins" id="mxa-ins"></ul></div>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:flex-start">
+    <div><h4>Daily trend</h4><div class="cs" id="mxa-daily-sub"></div></div>
+    <div class="seg" id="mxa-dmode"><button data-dm="daily">Daily</button><button data-dm="cum">Cumulative growth</button></div>
+  </div>
+  <div class="legend" id="mxa-daily-leg"></div>
+  <div id="mxa-daily"></div>
+</div>
+
+<div class="grid g-3-2">
+  <div class="card"><h4>Market performance</h4><div class="cs">Click a column to sort · click a row to filter the dashboard by that market</div><div class="tw" id="mxa-mkt"></div></div>
+  <div class="card"><h4>Software release usage</h4><div class="cs">Scripts per release · failure rate in grey · click to filter</div><div id="mxa-sw-c"></div></div>
+</div>
+
+<div class="card" id="mxa-ucard" style="margin-bottom:12px;display:none">
+  <h4>User wise generation</h4><div class="cs">Admin view · sites and scripts per user for the selected period · click a user to filter the dashboard</div>
+  <div class="tw" id="mxa-utable"></div>
+</div>
+
+<div class="grid g-1-1">
+  <div class="card"><h4>Activity heatmap</h4><div class="cs">Scripts by weekday and hour (your local time)</div><div id="mxa-heat"></div></div>
+  <div class="card"><h4>Script generation time</h4><div class="cs" id="mxa-hist-sub"></div><div id="mxa-hist"></div></div>
+</div>
+
+<div class="grid g-3" id="mxa-row-dims">
+  <div class="card"><h4>Site ID prefix</h4><div class="cs">T-Mobile region code (first 2 characters of site ID)</div><div id="mxa-px"></div></div>
+  <div class="card"><h4>ENM / USM</h4><div class="cs">Scripts per network manager</div><div id="mxa-enm"></div></div>
+  <div class="card" id="mxa-users-card"><h4>Engineers</h4><div class="cs">Scripts per user · failure rate in grey</div><div id="mxa-users"></div></div>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:flex-start">
+    <div><h4>Site explorer</h4><div class="cs">Every site in the current filters · click a site to see its full run history</div></div>
+    <div class="seg" id="mxa-sitemode"><button data-m="all">All sites</button><button data-m="rw">Re-generated (2+ runs)</button><button data-m="fail">With failures</button><button data-m="lastfail">Last run failed</button></div>
+  </div>
+  <div class="tw" id="mxa-sites"></div>
+  <div id="mxa-detail"></div>
+</div>
+</div>
+<div id="mxa-tip"></div>
+
+<script>
+{% verbatim %}
+(function () {
+  'use strict';
+  var dataEl = document.getElementById('mxa-data'), root = document.getElementById('mxa');
+  if (!dataEl || !root) return;
+  var D;
+  try { D = JSON.parse(dataEl.textContent); } catch (e) { return; }
+  if (!D || !D.rows) return;
+
+  var T = 0, DUR = 1, SITE = 2, ST = 3, MK = 4, EN = 5, SW = 6, US = 7, APP = 8;
+  var ROWS = D.rows.slice().sort(function (a, b) { return a[T] - b[T]; });
+  var DIM = D.dims;
+  var APPN = { T: 'T-Mobile', V: 'Verizon' };
+  var STN = { C: 'Completed', F: 'Failed', R: 'Queued / running' };
+  var STC = { C: 'var(--ok)', F: 'var(--bad)', R: 'var(--warn)' };
+  var RAMP = ['#cce3fd', '#b6d5f8', '#9dc8f7', '#84b9f3', '#6aabf1', '#519ced', '#338ced', '#257de0', '#2370cd', '#1b64be', '#1757ac', '#0f4a96', '#0e3d7e'];
+  var showUsers = D.scope.tmo === 'all' || D.scope.vz === 'all';
+  var apps = {}; ROWS.forEach(function (r) { apps[r[APP]] = 1; });
+  var appList = Object.keys(apps);
+  var S = { preset: '90', from: '', to: '', app: '', market: '', sw: '', status: '', q: '', siteMode: 'all', siteSort: ['last', -1], sitePage: 0, mktSort: ['n', -1], site: null, user: '', dmode: 'daily', uSort: ['sites', -1] };
+  var TIPS = [], FRESH = [];
+  var $ = function (id) { return document.getElementById(id); };
+
+  // helpers
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function fN(n) { return (n || 0).toLocaleString('en-US'); }
+  function fP(x, d) { return isFinite(x) ? (x * 100).toFixed(d == null ? 1 : d) + '%' : '–'; }
+  function fDur(s) { if (s == null || s < 0 || !isFinite(s)) return '–'; s = Math.round(s); if (s < 60) return s + 's'; if (s < 3600) return Math.floor(s / 60) + 'm ' + (s % 60) + 's'; return Math.floor(s / 3600) + 'h ' + Math.floor(s % 3600 / 60) + 'm'; }
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  function fD(t) { var d = new Date(t * 1000); return MON[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear(); }
+  function fDT(t) { var d = new Date(t * 1000); return fD(t) + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function ago(t) { var s = Date.now() / 1000 - t; if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min ago'; if (s < 86400) return Math.round(s / 3600) + ' h ago'; return Math.round(s / 86400) + ' d ago'; }
+  function pct(a, q) { if (!a.length) return NaN; var i = (a.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return a[lo] + (a[hi] - a[lo]) * (i - lo); }
+  function dayStart(t) { var d = new Date(t * 1000); d.setHours(0, 0, 0, 0); return d.getTime() / 1000; }
+  function isoDay(t) { var d = new Date(t * 1000); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function parseDay(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).getTime() / 1000; }
+  function tip(html) { TIPS.push(html); return ' data-ti="' + (TIPS.length - 1) + '"'; }
+  function niceMax(v) { if (v <= 4) return 4; var p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
+  function mName(i) { return DIM.market[i]; }
+
+  // period
+  function range() {
+    var now = Date.now() / 1000, to = now + 60, from;
+    var minT = ROWS.length ? ROWS[0][T] : now;
+    if (S.preset === 'custom') {
+      from = S.from ? parseDay(S.from) : minT;
+      to = S.to ? parseDay(S.to) + 86400 : to;
+    } else if (S.preset === 'all') from = dayStart(minT);
+    else if (S.preset === 'ytd') from = new Date(new Date().getFullYear(), 0, 1).getTime() / 1000;
+    else from = dayStart(now - (parseInt(S.preset, 10) - 1) * 86400);
+    if (to <= from) to = from + 86400;
+    return { from: from, to: to, label: S.preset === 'all' ? 'all time' : S.preset === 'custom' ? 'custom range' : S.preset === 'ytd' ? 'year to date' : 'last ' + S.preset + ' days' };
+  }
+
+  function dimMatch(r) {
+    if (S.app && r[APP] !== S.app) return false;
+    if (S.market !== '' && r[MK] !== +S.market) return false;
+    if (S.sw !== '' && r[SW] !== +S.sw) return false;
+    if (S.status && r[ST] !== S.status) return false;
+    if (S.q && r[SITE].toLowerCase().indexOf(S.q) < 0) return false;
+    if (S.user !== '' && r[US] !== +S.user) return false;
+    return true;
+  }
+
+  function grp(map, k) { var g = map.get(k); if (!g) { g = { k: k, n: 0, c: 0, f: 0, durs: [], sites: new Set(), last: 0, rw: 0 }; map.set(k, g); } return g; }
+
+  function agg(F) {
+    var a = { n: F.length, c: 0, f: 0, r: 0, durs: [], sites: new Map(), mk: new Map(), sw: new Map(), en: new Map(), us: new Map(), px: new Map(), heat: [], days: new Set() };
+    for (var i = 0; i < 7; i++) { a.heat.push(new Array(24).fill(0)); }
+    F.forEach(function (r) {
+      var st = r[ST], sk = r[APP] + '|' + r[SITE];
+      a[st === 'C' ? 'c' : st === 'F' ? 'f' : 'r']++;
+      if (st === 'C' && r[DUR] >= 0) a.durs.push(r[DUR]);
+      var s = a.sites.get(sk);
+      if (!s) { s = { site: r[SITE], app: r[APP], n: 0, c: 0, f: 0, first: r[T], last: 0 }; a.sites.set(sk, s); }
+      s.n++; if (st === 'C') s.c++; if (st === 'F') s.f++;
+      s.last = r[T]; s.lastSt = st; s.mk = r[MK]; s.sw = r[SW]; s.us = r[US];
+      var keys = [[a.mk, r[MK]], [a.sw, r[SW]], [a.en, r[EN]], [a.us, r[US]]];
+      if (r[APP] === 'T' && r[SITE]) keys.push([a.px, r[SITE].slice(0, 2).toUpperCase()]);
+      keys.forEach(function (kv) {
+        var g = grp(kv[0], kv[1]); g.n++; if (st === 'C') { g.c++; if (r[DUR] >= 0) g.durs.push(r[DUR]); } if (st === 'F') g.f++;
+        g.sites.add(sk); g.last = r[T];
+      });
+      var d = new Date(r[T] * 1000);
+      a.heat[(d.getDay() + 6) % 7][d.getHours()]++;
+      a.days.add(isoDay(r[T]));
+    });
+    a.durs.sort(function (x, y) { return x - y; });
+    a.rwSites = 0;
+    a.sites.forEach(function (s) { if (s.n > 1) { a.rwSites++; var g = a.mk.get(s.mk); if (g) g.rw++; } });
+    a.mk.forEach(function (g) { g.durs.sort(function (x, y) { return x - y; }); });
+    return a;
+  }
+
+  // render
+  function render() {
+    TIPS = FRESH.slice();
+    var rg = range(), F = [];
+    for (var i = 0; i < ROWS.length; i++) {
+      var r = ROWS[i]; if (!dimMatch(r)) continue;
+      if (r[T] >= rg.from && r[T] < rg.to) F.push(r);
+    }
+    var A = agg(F);
+    syncControls(rg);
+    renderChips();
+    renderKPIs(A, rg);
+    renderTrend(F, rg);
+    renderDaily(F, rg);
+    renderStatus(A);
+    renderInsights(A);
+    renderMarkets(A);
+    if (D.admin) renderUserTable(F);
+    renderBars($('mxa-sw-c'), A.sw, function (k) { return DIM.sw[k]; }, { filter: 'sw', top: 10, fail: true });
+    renderHeat(A);
+    renderHist(A);
+    renderBars($('mxa-px'), A.px, function (k) { return k; }, { top: 10, empty: 'No T-Mobile sites in the current filters' });
+    renderBars($('mxa-enm'), A.en, function (k) { return DIM.enm[k]; }, { top: 10 });
+    if (showUsers) renderBars($('mxa-users'), A.us, function (k) { return DIM.user[k]; }, { top: 10, fail: true });
+    if (!showUsers || D.admin) { $('mxa-users-card').style.display = 'none'; $('mxa-row-dims').className = 'grid g-1-1'; }
+    renderSites(A);
+    renderDetail();
+  }
+
+  function syncControls(rg) {
+    [].forEach.call($('mxa-preset').children, function (b) { b.classList.toggle('on', b.getAttribute('data-p') === S.preset); });
+    if (S.preset !== 'custom') { $('mxa-from').value = isoDay(rg.from); $('mxa-to').value = isoDay(Math.min(rg.to, Date.now() / 1000)); }
+    [].forEach.call($('mxa-sitemode').children, function (b) { b.classList.toggle('on', b.getAttribute('data-m') === S.siteMode); });
+    $('mxa-app').value = S.app; $('mxa-market').value = S.market; $('mxa-sw').value = S.sw; $('mxa-status').value = S.status;
+    if (document.activeElement !== $('mxa-q')) $('mxa-q').value = S.q;
+  }
+
+  function renderChips() {
+    var c = [];
+    if (S.app) c.push(['app', 'Operator: ' + APPN[S.app]]);
+    if (S.market !== '') c.push(['market', 'Market: ' + mName(+S.market)]);
+    if (S.sw !== '') c.push(['sw', 'Release: ' + DIM.sw[+S.sw]]);
+    if (S.status) c.push(['status', 'Status: ' + STN[S.status]]);
+    if (S.user !== '') c.push(['user', 'User: ' + DIM.user[+S.user]]);
+    if (S.q) c.push(['q', 'Site contains: ' + S.q]);
+    $('mxa-chips').innerHTML = c.map(function (x) { return '<span class="chip">' + esc(x[1]) + '<button data-clear="' + x[0] + '" title="Remove filter">×</button></span>'; }).join('');
+  }
+
+  function renderKPIs(A, rg) {
+    var sr = A.n ? A.c / (A.c + A.f || 1) : NaN;
+    var conf = {}; Object.keys(D.configured).forEach(function (k) { if (!S.app || S.app === k) D.configured[k].forEach(function (m) { conf[m] = 1; }); });
+    var confN = Object.keys(conf).length, actM = 0; A.mk.forEach(function (g) { if (conf[mName(g.k)]) actM++; });
+    var p50 = pct(A.durs, 0.5), p90 = pct(A.durs, 0.9);
+    var k = [
+      ['Scripts generated', fN(A.n), rg.label.charAt(0).toUpperCase() + rg.label.slice(1)],
+      ['Unique sites', fN(A.sites.size), A.sites.size ? (A.n / A.sites.size).toFixed(1) + ' runs per site' : ''],
+      ['Success rate', A.n ? fP(sr) : '–', A.n ? fN(A.c) + ' completed' : ''],
+      ['Failed scripts', fN(A.f), A.n ? fP(A.f / A.n) + ' of scripts' : ''],
+      ['Median generation time', fDur(p50), 'p90 ' + fDur(p90)],
+      ['Re-generated sites', A.sites.size ? fP(A.rwSites / A.sites.size, 0) : '–', fN(A.rwSites) + ' sites scripted 2+ times'],
+      ['Active markets', fN(A.mk.size), confN ? fN(actM) + ' of ' + fN(confN) + ' configured markets' : 'markets with scripts'],
+      showUsers ? ['Active engineers', fN(A.us.size), A.n ? (A.n / Math.max(1, A.days.size)).toFixed(1) + ' scripts per active day' : ''] :
+        ['Scripts per active day', A.days.size ? (A.n / A.days.size).toFixed(1) : '–', fN(A.days.size) + ' active days']
+    ];
+    $('mxa-kpis').innerHTML = k.map(function (x) { return '<div class="kpi"><div class="l">' + x[0] + '</div><div class="v">' + x[1] + '</div><div class="d">' + x[2] + '</div></div>'; }).join('');
+  }
+
+  // trend (stacked bars, status colours)
+  function roundTop(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h); if (h <= 0) return '';
+    return 'M' + x + ',' + (y + h) + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) + 'V' + (y + h) + 'Z';
+  }
+  function renderTrend(F, rg) {
+    var box = $('mxa-trend'), W = Math.max(280, box.clientWidth), H = 300, ml = 40, mr = 8, mt = 10, mb = 26;
+    var span = (rg.to - rg.from) / 86400, unit = span <= 45 ? 'day' : span <= 300 ? 'week' : 'month';
+    function bStart(t) { var d = new Date(t * 1000); d.setHours(0, 0, 0, 0); if (unit === 'week') d.setDate(d.getDate() - (d.getDay() + 6) % 7); if (unit === 'month') d.setDate(1); return d; }
+    function next(d) { d = new Date(d.getTime()); if (unit === 'day') d.setDate(d.getDate() + 1); else if (unit === 'week') d.setDate(d.getDate() + 7); else d.setMonth(d.getMonth() + 1); return d; }
+    var bs = [], idx = {}, d = bStart(rg.from), end = Math.min(rg.to, Date.now() / 1000 + 60);
+    while (d.getTime() / 1000 < end && bs.length < 800) { idx[d.getTime()] = bs.length; bs.push({ d: d, C: 0, F: 0, R: 0 }); d = next(d); }
+    F.forEach(function (r) { var i = idx[bStart(r[T]).getTime()]; if (i != null) bs[i][r[ST]]++; });
+    $('mxa-trend-sub').textContent = 'Scripts per ' + unit + ' · ' + rg.label;
+    if (!F.length) { box.innerHTML = '<div class="empty">No scripts in this period</div>'; return; }
+    var max = niceMax(Math.max.apply(null, bs.map(function (b) { return b.C + b.F + b.R; })));
+    var pw = W - ml - mr, ph = H - mt - mb, bw = pw / bs.length, w = Math.max(1, Math.min(26, bw * 0.72));
+    var y = function (v) { return mt + ph - v / max * ph; };
+    var s = '<svg width="' + W + '" height="' + H + '" role="img" aria-label="Scripts over time">';
+    for (var i = 0; i <= 4; i++) { var v = max * i / 4, yy = y(v); s += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + yy + '" y2="' + yy + '" stroke="' + (i ? 'var(--grid)' : 'var(--axis)') + '"/><text x="' + (ml - 6) + '" y="' + (yy + 4) + '" text-anchor="end" font-size="11" fill="var(--ink2)">' + fN(Math.round(v)) + '</text>'; }
+    var every = Math.ceil(bs.length / Math.max(2, Math.floor(pw / 70)));
+    bs.forEach(function (b, i) {
+      var x = ml + i * bw + (bw - w) / 2, base = mt + ph, tot = b.C + b.F + b.R;
+      var segs = [['C', b.C], ['F', b.F], ['R', b.R]].filter(function (q) { return q[1] > 0; });
+      segs.forEach(function (q, j) {
+        var h = q[1] / max * ph, gap = j < segs.length - 1 && h > 3 ? 2 : 0, yy = base - h;
+        s += (j === segs.length - 1) ? '<path d="' + roundTop(x, yy, w, h, Math.min(4, w / 2)) + '" fill="' + STC[q[0]] + '"/>' :
+          '<rect x="' + x + '" y="' + (yy + gap) + '" width="' + w + '" height="' + Math.max(0, h - gap) + '" fill="' + STC[q[0]] + '"/>';
+        base -= h;
+      });
+      var lab = unit === 'month' ? MON[b.d.getMonth()] + " '" + String(b.d.getFullYear()).slice(2) : MON[b.d.getMonth()] + ' ' + b.d.getDate();
+      if (i % every === 0) s += '<text x="' + (ml + i * bw + bw / 2) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="var(--ink2)">' + lab + '</text>';
+      var tl = (unit === 'week' ? 'Week of ' : '') + (unit === 'month' ? MON[b.d.getMonth()] + ' ' + b.d.getFullYear() : fD(b.d.getTime() / 1000));
+      s += '<rect x="' + (ml + i * bw) + '" y="' + mt + '" width="' + bw + '" height="' + ph + '" fill="transparent"' +
+        tip('<b>' + tl + '</b><br>Total: ' + fN(tot) + '<br>Completed: ' + fN(b.C) + '<br>Failed: ' + fN(b.F) + (b.R ? '<br>Queued / running: ' + fN(b.R) : '') + (tot ? '<br>Success: ' + fP(b.C / ((b.C + b.F) || 1)) : '')) + '/>';
+    });
+    box.innerHTML = s + '</svg>';
+  }
+
+  function renderStatus(A) {
+    var box = $('mxa-stbox');
+    if (!A.n) { box.innerHTML = ''; return; }
+    var parts = [['C', A.c], ['F', A.f], ['R', A.r]].filter(function (p) { return p[1]; });
+    box.innerHTML = '<div class="seg100">' + parts.map(function (p) { return '<div style="flex:' + p[1] + ';background:' + STC[p[0]] + '"' + tip('<b>' + STN[p[0]] + '</b><br>' + fN(p[1]) + ' scripts (' + fP(p[1] / A.n) + ')') + '></div>'; }).join('') + '</div>' +
+      parts.map(function (p) { return '<div class="stline"><span class="st"><span class="dot" style="background:' + STC[p[0]] + '"></span>' + STN[p[0]] + '</span><span>' + fN(p[1]) + ' · ' + fP(p[1] / A.n) + '</span></div>'; }).join('');
+  }
+
+  function renderInsights(A) {
+    var L = [];
+    if (!A.n) { $('mxa-ins').innerHTML = '<li>No scripts match the current filters.</li>'; return; }
+    var mk = Array.from(A.mk.values()).sort(function (a, b) { return b.n - a.n; });
+    if (mk.length > 1) L.push([0, '<b>' + esc(mName(mk[0].k)) + '</b> is the busiest market: ' + fN(mk[0].n) + ' scripts (' + fP(mk[0].n / A.n, 0) + ' of volume).']);
+    var risky = mk.filter(function (g) { return g.n >= 10 && g.f; }).sort(function (a, b) { return b.f / b.n - a.f / a.n; });
+    if (risky.length) L.push([0, 'Highest failure rate: <b>' + esc(mName(risky[0].k)) + '</b> at ' + fP(risky[0].f / risky[0].n) + ' (' + fN(risky[0].f) + ' of ' + fN(risky[0].n) + ').']);
+    var rw = Array.from(A.sites.values()).filter(function (s) { return s.n > 2; }).sort(function (a, b) { return b.n - a.n; });
+    if (rw.length) L.push([0, 'Most re-generated site: <b>' + esc(rw[0].site) + '</b> (' + rw[0].n + ' runs). ' + fN(rw.length) + ' sites have 3 or more runs.']);
+    var slow = mk.filter(function (g) { return g.durs.length >= 10; }).sort(function (a, b) { return pct(b.durs, .5) - pct(a.durs, .5); });
+    if (slow.length > 1) L.push([0, 'Slowest median generation: <b>' + esc(mName(slow[0].k)) + '</b> (' + fDur(pct(slow[0].durs, .5)) + ' vs ' + fDur(pct(A.durs, .5)) + ' overall).']);
+    var hb = { v: -1 }; A.heat.forEach(function (row, d) { row.forEach(function (v, h) { if (v > hb.v) hb = { v: v, d: d, h: h }; }); });
+    if (hb.v > 0) L.push([0, 'Peak activity: <b>' + WD[hb.d] + ' ' + ('0' + hb.h).slice(-2) + ':00–' + ('0' + ((hb.h + 1) % 24)).slice(-2) + ':00</b> (' + fN(hb.v) + ' scripts).']);
+    var sw = Array.from(A.sw.values()).sort(function (a, b) { return b.last - a.last; });
+    if (sw.length > 1) L.push([0, 'Latest release in use: <b>' + esc(DIM.sw[sw[0].k]) + '</b>, ' + fP(sw[0].n / A.n, 0) + ' of scripts in this period.']);
+    var conf = D.configured[S.app || 'T'] || [];
+    if (!S.market && !S.sw && !S.q && conf.length) {
+      var act = {}; A.mk.forEach(function (g) { act[mName(g.k)] = 1; });
+      var idle = conf.filter(function (m) { return !act[m]; });
+      if (idle.length) L.push([0, fN(idle.length) + ' configured markets had no scripts: ' + esc(idle.slice(0, 6).join(', ')) + (idle.length > 6 ? ' and ' + (idle.length - 6) + ' more' : '') + '.']);
+    }
+    $('mxa-ins').innerHTML = L.map(function (x) { return '<li>' + x[1] + '</li>'; }).join('');
+  }
+
+  // daily trend (line)
+  function renderDaily(F, rg) {
+    [].forEach.call($('mxa-dmode').children, function (b) { b.classList.toggle('on', b.getAttribute('data-dm') === S.dmode); });
+    var box = $('mxa-daily'), W = Math.max(300, box.clientWidth), H = 260, ml = 44, mr = 70, mt = 14, mb = 26;
+    var days = [], idx = {}, d = new Date(dayStart(rg.from) * 1000), end = Math.min(rg.to, Date.now() / 1000 + 60);
+    while (d.getTime() / 1000 < end && days.length < 1500) { idx[isoDay(d.getTime() / 1000)] = days.length; days.push({ t: d.getTime() / 1000, n: 0, c: 0, f: 0, ns: 0 }); d.setDate(d.getDate() + 1); }
+    var seen = {};
+    ROWS.forEach(function (r) { if (r[T] < rg.from && dimMatch(r)) seen[r[APP] + '|' + r[SITE]] = 1; });
+    F.forEach(function (r) {
+      var i = idx[isoDay(r[T])]; if (i == null) return; var x = days[i]; x.n++; if (r[ST] === 'C') x.c++; if (r[ST] === 'F') x.f++;
+      var sk = r[APP] + '|' + r[SITE]; if (!seen[sk]) { seen[sk] = 1; x.ns++; }
+    });
+    var cumN = 0, cumS = 0;
+    days.forEach(function (x, i) {
+      var a = 0, k = 0; for (var j = Math.max(0, i - 6); j <= i; j++) { a += days[j].n; k++; }
+      x.avg = a / k; cumN += x.n; cumS += x.ns; x.cn = cumN; x.cs = cumS;
+    });
+    var cum = S.dmode === 'cum';
+    var s1 = cum ? { k: 'cn', name: 'Total scripts', col: 'var(--s1)' } : { k: 'n', name: 'Scripts per day', col: 'var(--s1)' };
+    var s2 = cum ? { k: 'cs', name: 'Total new sites', col: '#f47230' } : { k: 'avg', name: '7-day average', col: '#f47230' };
+    $('mxa-daily-leg').innerHTML = [s1, s2].map(function (q) { return '<span><span class="sw" style="background:' + q.col + '"></span>' + q.name + '</span>'; }).join('');
+    var act = days.filter(function (x) { return x.n; }), best = days.reduce(function (m, x) { return x.n > m.n ? x : m; }, { n: 0 });
+    $('mxa-daily-sub').textContent = !F.length ? rg.label : cum
+      ? fN(cumN) + ' scripts and ' + fN(cumS) + ' new sites added in ' + rg.label
+      : 'Avg ' + (F.length / Math.max(1, days.length)).toFixed(1) + ' scripts per day (' + (F.length / Math.max(1, act.length)).toFixed(1) + ' per working day) · best day ' + fD(best.t) + ' with ' + fN(best.n);
+    if (!F.length || days.length < 2) { box.innerHTML = '<div class="empty">' + (F.length ? 'Select a longer period to see the daily trend' : 'No scripts in this period') + '</div>'; return; }
+    var max = niceMax(Math.max.apply(null, days.map(function (x) { return Math.max(x[s1.k], x[s2.k]); })));
+    var pw = W - ml - mr, ph = H - mt - mb, step = pw / (days.length - 1);
+    var X = function (i) { return ml + i * step; }, Y = function (v) { return mt + ph - v / max * ph; };
+    var s = '<svg width="' + W + '" height="' + H + '" role="img" aria-label="Daily trend">';
+    for (var i = 0; i <= 4; i++) { var v = max * i / 4, yy = Y(v); s += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + yy + '" y2="' + yy + '" stroke="' + (i ? 'var(--grid)' : 'var(--axis)') + '"/><text x="' + (ml - 6) + '" y="' + (yy + 4) + '" text-anchor="end" font-size="11" fill="var(--ink2)">' + fN(Math.round(v)) + '</text>'; }
+    var every = Math.ceil(days.length / Math.max(2, Math.floor(pw / 80)));
+    days.forEach(function (x, i) { if (i % every === 0) s += '<text x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="var(--ink2)">' + MON[new Date(x.t * 1000).getMonth()] + ' ' + new Date(x.t * 1000).getDate() + '</text>'; });
+    function path(k) { return days.map(function (x, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(x[k]).toFixed(1); }).join(''); }
+    if (!cum) s += '<path d="' + path(s1.k) + 'L' + X(days.length - 1) + ',' + Y(0) + 'L' + X(0) + ',' + Y(0) + 'Z" fill="var(--s1)" opacity=".10"/>';
+    s += '<path d="' + path(s1.k) + '" fill="none" stroke="' + s1.col + '" stroke-width="' + (cum ? 2 : 1.5) + '" stroke-linejoin="round"/>';
+    s += '<path d="' + path(s2.k) + '" fill="none" stroke="' + s2.col + '" stroke-width="2" stroke-linejoin="round"/>';
+    s += '<line id="mxa-guide" y1="' + mt + '" y2="' + (mt + ph) + '" stroke="var(--ink2)" stroke-dasharray="3 3" style="display:none"/>';
+    var L = days[days.length - 1], ly1 = Y(L[s1.k]), ly2 = Y(L[s2.k]);
+    if (Math.abs(ly1 - ly2) < 14) { if (ly1 <= ly2) { ly1 -= 7; ly2 += 7; } else { ly1 += 7; ly2 -= 7; } }
+    s += '<circle cx="' + X(days.length - 1) + '" cy="' + Y(L[s1.k]) + '" r="4" fill="' + s1.col + '" stroke="#fff" stroke-width="2"/><circle cx="' + X(days.length - 1) + '" cy="' + Y(L[s2.k]) + '" r="4" fill="' + s2.col + '" stroke="#fff" stroke-width="2"/>';
+    s += '<text x="' + (X(days.length - 1) + 8) + '" y="' + (ly1 + 4) + '" font-size="11" fill="var(--ink)">' + (cum ? fN(L[s1.k]) : fN(L[s1.k])) + '</text>';
+    s += '<text x="' + (X(days.length - 1) + 8) + '" y="' + (ly2 + 4) + '" font-size="11" fill="var(--ink)">' + (cum ? fN(L[s2.k]) : L[s2.k].toFixed(1) + ' avg') + '</text>';
+    days.forEach(function (x, i) {
+      var tt = '<b>' + WD[(new Date(x.t * 1000).getDay() + 6) % 7] + ', ' + fD(x.t) + '</b><br>Scripts: ' + fN(x.n) + (x.n ? ' (' + fN(x.c) + ' completed, ' + fN(x.f) + ' failed)' : '') +
+        '<br>New sites: ' + fN(x.ns) + '<br>7-day average: ' + x.avg.toFixed(1) + '<br>Total so far: ' + fN(x.cn) + ' scripts, ' + fN(x.cs) + ' new sites';
+      s += '<rect x="' + (X(i) - step / 2) + '" y="' + mt + '" width="' + Math.max(1, step) + '" height="' + ph + '" fill="transparent" data-gx="' + X(i).toFixed(1) + '"' + tip(tt) + '/>';
+    });
+    box.innerHTML = s + '</svg>';
+  }
+
+  // user wise table (admin)
+  function renderUserTable(F) {
+    $('mxa-ucard').style.display = '';
+    var M = new Map();
+    F.forEach(function (r) {
+      var u = M.get(r[US]);
+      if (!u) { u = { k: r[US], name: DIM.user[r[US]], n: 0, c: 0, f: 0, sm: {}, days: {}, mk: {}, durs: [], first: r[T], last: 0 }; M.set(r[US], u); }
+      u.n++; if (r[ST] === 'C') { u.c++; if (r[DUR] >= 0) u.durs.push(r[DUR]); } if (r[ST] === 'F') u.f++;
+      var sk = r[APP] + '|' + r[SITE]; u.sm[sk] = (u.sm[sk] || 0) + 1; u.days[isoDay(r[T])] = 1; u.mk[r[MK]] = (u.mk[r[MK]] || 0) + 1; u.last = r[T];
+    });
+    var rows = Array.from(M.values()).map(function (u) {
+      var sk = Object.keys(u.sm), rw = sk.filter(function (k) { return u.sm[k] > 1; }).length, ad = Object.keys(u.days).length;
+      var tm = Object.keys(u.mk).sort(function (a, b) { return u.mk[b] - u.mk[a]; })[0];
+      u.durs.sort(function (a, b) { return a - b; });
+      return { k: u.k, name: u.name, sites: sk.length, n: u.n, c: u.c, f: u.f, sr: (u.c + u.f) ? u.c / (u.c + u.f) : NaN, rw: rw, ad: ad, spd: ad ? sk.length / ad : 0, med: pct(u.durs, .5), topm: mName(+tm), last: u.last };
+    });
+    if (!rows.length) { $('mxa-utable').innerHTML = '<div class="empty">No user activity in the current filters</div>'; return; }
+    var col = S.uSort[0], dir = S.uSort[1];
+    rows.sort(function (a, b) { var x = a[col], y = b[col]; if (typeof x === 'string') return dir * x.localeCompare(y); x = isFinite(x) ? x : -1; y = isFinite(y) ? y : -1; return dir * (x - y); });
+    var tot = rows.reduce(function (m, r) { return m + r.sites; }, 0), max = Math.max.apply(null, rows.map(function (r) { return r.sites; }));
+    var H = [['name', 'User', ''], ['sites', 'Sites generated', 'n'], ['', '', ''], ['n', 'Scripts', 'n'], ['c', 'Completed', 'n'], ['f', 'Failed', 'n'], ['sr', 'Success', 'n'], ['rw', 'Re-gen sites', 'n'], ['ad', 'Active days', 'n'], ['spd', 'Sites / active day', 'n'], ['med', 'Median time', 'n'], ['topm', 'Top market', ''], ['last', 'Last script', 'n']];
+    var h = '<table class="t"><thead><tr>' + H.map(function (c) { return c[0] ? '<th class="' + c[2] + '" data-usort="' + c[0] + '">' + c[1] + (col === c[0] ? (dir > 0 ? ' ▲' : ' ▼') : '') + '</th>' : '<th></th>'; }).join('') + '</tr></thead><tbody>';
+    rows.forEach(function (r) {
+      h += '<tr data-uk="' + r.k + '" class="' + (String(r.k) === S.user ? 'sel' : '') + '"><td><b>' + esc(r.name) + '</b></td><td class="n">' + fN(r.sites) + '</td>' +
+        '<td style="width:110px"><span class="ib" style="margin-left:0;width:' + Math.max(2, r.sites / max * 100) + 'px"' + tip('<b>' + esc(r.name) + '</b><br>' + fN(r.sites) + ' sites (' + fP(r.sites / tot) + ' of all sites by users)') + '></span></td>' +
+        '<td class="n">' + fN(r.n) + '</td><td class="n">' + fN(r.c) + '</td><td class="n">' + (r.f ? '<span style="color:var(--badt)">' + fN(r.f) + '</span>' : 0) + '</td>' +
+        '<td class="n">' + fP(r.sr) + '</td><td class="n">' + fN(r.rw) + '</td><td class="n">' + fN(r.ad) + '</td><td class="n">' + r.spd.toFixed(1) + '</td>' +
+        '<td class="n">' + fDur(r.med) + '</td><td>' + esc(r.topm) + '</td><td class="n">' + ago(r.last) + '</td></tr>';
+    });
+    $('mxa-utable').innerHTML = h + '</tbody></table>';
+  }
+
+  // market table
+  function renderMarkets(A) {
+    var rows = Array.from(A.mk.values()).map(function (g) {
+      return { k: g.k, name: mName(g.k), n: g.n, sites: g.sites.size, sr: (g.c + g.f) ? g.c / (g.c + g.f) : NaN, f: g.f, rw: g.sites.size ? g.rw / g.sites.size : 0, med: pct(g.durs, .5), last: g.last };
+    });
+    var col = S.mktSort[0], dir = S.mktSort[1];
+    rows.sort(function (a, b) { var x = a[col], y = b[col]; if (typeof x === 'string') return dir * x.localeCompare(y); x = isFinite(x) ? x : -1; y = isFinite(y) ? y : -1; return dir * (x - y); });
+    var idle = [];
+    if (!S.market && !S.sw && !S.q && !S.status) {
+      var act = {}; rows.forEach(function (r) { act[r.name] = 1; });
+      Object.keys(D.configured).forEach(function (k) { if (!S.app || S.app === k) D.configured[k].forEach(function (m) { if (!act[m] && idle.indexOf(m) < 0) idle.push(m); }); });
+    }
+    if (!rows.length && !idle.length) { $('mxa-mkt').innerHTML = '<div class="empty">No markets in the current filters</div>'; return; }
+    var max = Math.max.apply(null, rows.map(function (r) { return r.n; }).concat([1]));
+    var H = [['name', 'Market', ''], ['n', 'Scripts', 'n'], ['n', '', ''], ['sites', 'Sites', 'n'], ['sr', 'Success', 'n'], ['f', 'Failed', 'n'], ['rw', 'Re-gen sites', 'n'], ['med', 'Median time', 'n'], ['last', 'Last script', 'n']];
+    var h = '<table class="t"><thead><tr>' + H.map(function (c) { return (c[1] ? '<th class="' + c[2] + '" data-msort="' + c[0] + '">' + c[1] + (col === c[0] ? (dir > 0 ? ' ▲' : ' ▼') : '') + '</th>' : '<th></th>'); }).join('') + '</tr></thead><tbody>';
+    rows.forEach(function (r) {
+      var bad = isFinite(r.sr) && r.sr < 0.9 && r.n >= 5;
+      h += '<tr data-mk="' + r.k + '" class="' + (String(r.k) === S.market ? 'sel' : '') + '"><td>' + esc(r.name) + '</td>' +
+        '<td class="n">' + fN(r.n) + '</td><td style="width:90px"><span class="ib" style="width:' + Math.max(2, r.n / max * 80) + 'px;margin-left:0"></span></td>' +
+        '<td class="n">' + fN(r.sites) + '</td>' +
+        '<td class="n">' + (bad ? '<span style="color:var(--badt);font-weight:600">' : '') + fP(r.sr) + (bad ? '</span>' : '') + '</td>' +
+        '<td class="n">' + fN(r.f) + '</td><td class="n">' + fP(r.rw, 0) + '</td><td class="n">' + fDur(r.med) + '</td><td class="n">' + ago(r.last) + '</td></tr>';
+    });
+    if (idle.length) h += '<tr class="muted" style="cursor:default"><td colspan="9">No scripts in this period (' + idle.length + ' markets): ' + esc(idle.sort().join(', ')) + '</td></tr>';
+    $('mxa-mkt').innerHTML = h + '</tbody></table>';
+  }
+
+  // ranked horizontal bars
+  function renderBars(box, map, label, o) {
+    var items = Array.from(map.values()).sort(function (a, b) { return b.n - a.n; });
+    if (!items.length) { box.innerHTML = '<div class="empty">' + (o.empty || 'No data in the current filters') + '</div>'; return; }
+    var top = items.slice(0, o.top), rest = items.slice(o.top);
+    if (rest.length) { var oth = { k: null, n: 0, f: 0, c: 0, other: rest.length }; rest.forEach(function (g) { oth.n += g.n; oth.f += g.f; oth.c += g.c; }); top.push(oth); }
+    var max = top.reduce(function (m, g) { return Math.max(m, g.n); }, 1);
+    box.innerHTML = '<div class="hb">' + top.map(function (g) {
+      var name = g.other ? 'Other (' + g.other + ')' : label(g.k), fr = (g.c + g.f) ? g.f / (g.c + g.f) : 0;
+      var sel = o.filter && String(g.k) === S[o.filter];
+      return '<div class="row' + (sel ? ' sel' : '') + '"' + (o.filter && !g.other ? ' data-f="' + o.filter + '" data-v="' + g.k + '"' : '') +
+        tip('<b>' + esc(name) + '</b><br>Scripts: ' + fN(g.n) + '<br>Completed: ' + fN(g.c) + ' · Failed: ' + fN(g.f) + '<br>Failure rate: ' + fP(fr) + (g.sites ? '<br>Sites: ' + fN(g.sites.size) : '')) + '>' +
+        '<div class="lab" title="' + esc(name) + '">' + esc(name) + '</div><div class="trk"><div class="bar" style="width:' + (g.n / max * 100) + '%;' + (g.other ? 'background:#a9b4c2' : '') + '"></div></div>' +
+        '<div class="val">' + fN(g.n) + (o.fail ? '<small>' + fP(fr, 0) + ' fail</small>' : '') + '</div></div>';
+    }).join('') + '</div>';
+  }
+
+  // heatmap
+  function renderHeat(A) {
+    var max = 0; A.heat.forEach(function (r) { r.forEach(function (v) { if (v > max) max = v; }); });
+    if (!max) { $('mxa-heat').innerHTML = '<div class="empty">No activity in the current filters</div>'; return; }
+    var h = '<div class="heat"><div></div>';
+    for (var hr = 0; hr < 24; hr++) h += '<div class="h">' + (hr % 3 === 0 ? hr : '') + '</div>';
+    A.heat.forEach(function (row, d) {
+      h += '<div style="align-self:center">' + WD[d] + '</div>';
+      row.forEach(function (v, hr) {
+        var bg = v ? RAMP[Math.min(RAMP.length - 1, Math.floor(Math.sqrt(v / max) * (RAMP.length - 1)))] : '';
+        h += '<div class="c"' + (bg ? ' style="background:' + bg + '"' : '') + tip('<b>' + WD[d] + ' ' + ('0' + hr).slice(-2) + ':00–' + ('0' + ((hr + 1) % 24)).slice(-2) + ':00</b><br>' + fN(v) + ' scripts') + '></div>';
+      });
+    });
+    $('mxa-heat').innerHTML = h + '</div><div class="ramp">0<span class="r"></span>' + fN(max) + ' scripts / hour slot</div>';
+  }
+
+  // generation time histogram
+  function renderHist(A) {
+    var bins = [[0, 10, '<10s'], [10, 20, '10–20s'], [20, 30, '20–30s'], [30, 60, '30–60s'], [60, 120, '1–2m'], [120, 300, '2–5m'], [300, Infinity, '5m+']];
+    var cnt = bins.map(function () { return 0; });
+    A.durs.forEach(function (v) { for (var i = 0; i < bins.length; i++) if (v < bins[i][1]) { cnt[i]++; break; } });
+    $('mxa-hist-sub').textContent = A.durs.length ? 'Completed scripts · median ' + fDur(pct(A.durs, .5)) + ' · p90 ' + fDur(pct(A.durs, .9)) + ' · max ' + fDur(A.durs[A.durs.length - 1]) : 'Completed scripts';
+    var box = $('mxa-hist');
+    if (!A.durs.length) { box.innerHTML = '<div class="empty">No completed scripts in the current filters</div>'; return; }
+    var W = Math.max(260, box.clientWidth), H = 210, ml = 40, mr = 8, mt = 18, mb = 26, pw = W - ml - mr, ph = H - mt - mb;
+    var max = niceMax(Math.max.apply(null, cnt)), bw = pw / bins.length, w = Math.min(56, bw * 0.7);
+    var s = '<svg width="' + W + '" height="' + H + '" role="img" aria-label="Generation time distribution">';
+    for (var i = 0; i <= 4; i++) { var v = max * i / 4, yy = mt + ph - v / max * ph; s += '<line x1="' + ml + '" x2="' + (W - mr) + '" y1="' + yy + '" y2="' + yy + '" stroke="' + (i ? 'var(--grid)' : 'var(--axis)') + '"/><text x="' + (ml - 6) + '" y="' + (yy + 4) + '" text-anchor="end" font-size="11" fill="var(--ink2)">' + fN(Math.round(v)) + '</text>'; }
+    cnt.forEach(function (c, i) {
+      var h = c / max * ph, x = ml + i * bw + (bw - w) / 2;
+      if (c) s += '<path d="' + roundTop(x, mt + ph - h, w, h, 4) + '" fill="var(--s1)"/><text x="' + (x + w / 2) + '" y="' + (mt + ph - h - 5) + '" text-anchor="middle" font-size="11" fill="var(--ink)">' + fP(c / A.durs.length, 0) + '</text>';
+      s += '<text x="' + (ml + i * bw + bw / 2) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="var(--ink2)">' + bins[i][2] + '</text>';
+      s += '<rect x="' + (ml + i * bw) + '" y="' + mt + '" width="' + bw + '" height="' + ph + '" fill="transparent"' + tip('<b>' + bins[i][2] + '</b><br>' + fN(c) + ' scripts (' + fP(c / A.durs.length) + ')') + '/>';
+    });
+    box.innerHTML = s + '</svg>';
+  }
+
+  // site explorer
+  var PAGE = 15;
+  function renderSites(A) {
+    var list = Array.from(A.sites.values()).filter(function (s) {
+      return S.siteMode === 'all' || (S.siteMode === 'rw' && s.n > 1) || (S.siteMode === 'fail' && s.f > 0) || (S.siteMode === 'lastfail' && s.lastSt === 'F');
+    });
+    var col = S.siteSort[0], dir = S.siteSort[1];
+    list.forEach(function (s) { s.mkn = mName(s.mk); s.swn = DIM.sw[s.sw]; });
+    list.sort(function (a, b) { var x = a[col], y = b[col]; return typeof x === 'string' ? dir * x.localeCompare(y) : dir * (x - y); });
+    var pages = Math.max(1, Math.ceil(list.length / PAGE)); if (S.sitePage >= pages) S.sitePage = pages - 1;
+    var H = [['site', 'Site', ''], ['mkn', 'Market', ''], ['swn', 'Release', ''], ['n', 'Runs', 'n'], ['c', 'Completed', 'n'], ['f', 'Failed', 'n'], ['first', 'First run', 'n'], ['last', 'Last run', 'n'], ['lastSt', 'Last status', '']];
+    if (appList.length > 1) H.splice(1, 0, ['app', 'Operator', '']);
+    if (!list.length) { $('mxa-sites').innerHTML = '<div class="empty">No sites match</div>'; return; }
+    var h = '<table class="t"><thead><tr>' + H.map(function (c) { return '<th class="' + c[2] + '" data-ssort="' + c[0] + '">' + c[1] + (col === c[0] ? (dir > 0 ? ' ▲' : ' ▼') : '') + '</th>'; }).join('') + '</tr></thead><tbody>';
+    list.slice(S.sitePage * PAGE, S.sitePage * PAGE + PAGE).forEach(function (s) {
+      var key = s.app + '|' + s.site;
+      h += '<tr data-site="' + esc(key) + '" class="' + (S.site === key ? 'sel' : '') + '"><td><b>' + esc(s.site) + '</b></td>' + (appList.length > 1 ? '<td>' + APPN[s.app] + '</td>' : '') +
+        '<td>' + esc(s.mkn) + '</td><td>' + esc(s.swn) + '</td><td class="n">' + s.n + '</td><td class="n">' + s.c + '</td><td class="n">' + (s.f ? '<span style="color:var(--badt)">' + s.f + '</span>' : 0) + '</td>' +
+        '<td class="n">' + fD(s.first) + '</td><td class="n">' + fD(s.last) + '</td><td><span class="st"><span class="dot" style="background:' + STC[s.lastSt] + '"></span>' + STN[s.lastSt] + '</span></td></tr>';
+    });
+    h += '</tbody></table><div class="pager"><span>' + fN(list.length) + ' sites · page ' + (S.sitePage + 1) + ' of ' + pages + '</span><span>' +
+      '<button class="btn-x" data-pg="-1"' + (S.sitePage ? '' : ' disabled') + '>‹ Prev</button> <button class="btn-x" data-pg="1"' + (S.sitePage < pages - 1 ? '' : ' disabled') + '>Next ›</button></span></div>';
+    $('mxa-sites').innerHTML = h;
+  }
+
+  function renderDetail() {
+    var box = $('mxa-detail');
+    if (!S.site) { box.innerHTML = ''; return; }
+    var p = S.site.split('|'), app = p[0], site = p.slice(1).join('|');
+    var runs = ROWS.filter(function (r) { return r[APP] === app && r[SITE] === site; }).reverse();
+    var c = runs.filter(function (r) { return r[ST] === 'C'; }).length;
+    var h = '<div class="detail"><div style="display:flex;justify-content:space-between;align-items:center"><div><h4>Run history – ' + esc(site) + '</h4><div class="cs">' + APPN[app] + ' · ' + runs.length + ' runs in loaded history · ' + c + ' completed · all periods</div></div><button class="btn-x" data-close="1">Close</button></div>' +
+      '<div class="tw"><table class="t"><thead><tr><th>Date / time</th><th>Status</th><th>Market</th><th>ENM / USM</th><th>Release</th>' + (showUsers ? '<th>Engineer</th>' : '') + '<th class="n">Gen. time</th></tr></thead><tbody>';
+    runs.forEach(function (r) {
+      h += '<tr style="cursor:default"><td>' + fDT(r[T]) + '</td><td><span class="st"><span class="dot" style="background:' + STC[r[ST]] + '"></span>' + STN[r[ST]] + '</span></td><td>' + esc(mName(r[MK])) + '</td><td>' + esc(DIM.enm[r[EN]]) + '</td><td>' + esc(DIM.sw[r[SW]]) + '</td>' + (showUsers ? '<td>' + esc(DIM.user[r[US]]) + '</td>' : '') + '<td class="n">' + fDur(r[DUR]) + '</td></tr>';
+    });
+    box.innerHTML = h + '</tbody></table></div></div>';
+  }
+
+  // CSV export
+  function exportCSV() {
+    var rg = range(), out = [['Date', 'Operator', 'Site', 'Status', 'Market', 'ENM/USM', 'Release'].concat(showUsers ? ['Engineer'] : []).concat(['Generation time (s)'])];
+    ROWS.forEach(function (r) {
+      if (r[T] < rg.from || r[T] >= rg.to || !dimMatch(r)) return;
+      out.push([fDT(r[T]), APPN[r[APP]], r[SITE], STN[r[ST]], mName(r[MK]), DIM.enm[r[EN]], DIM.sw[r[SW]]].concat(showUsers ? [DIM.user[r[US]]] : []).concat([r[DUR] >= 0 ? r[DUR] : '']));
+    });
+    var csv = out.map(function (row) { return row.map(function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'mscripter_analytics_' + isoDay(rg.from) + '_to_' + isoDay(Math.min(rg.to, Date.now() / 1000)) + '.csv';
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  // controls
+  function fillSelect(id, vals, label) {
+    var sel = $(id);
+    vals.map(function (v, i) { return [i, label(v)]; }).sort(function (a, b) { return a[1].localeCompare(b[1]); })
+      .forEach(function (p) { var o = document.createElement('option'); o.value = p[0]; o.textContent = p[1]; sel.appendChild(o); });
+  }
+  appList.forEach(function (a) { var o = document.createElement('option'); o.value = a; o.textContent = APPN[a]; $('mxa-app').appendChild(o); });
+  if (appList.length < 2) { $('mxa-app').style.display = 'none'; $('mxa-app-l').style.display = 'none'; }
+  fillSelect('mxa-market', DIM.market, function (v) { return v; });
+  fillSelect('mxa-sw', DIM.sw, function (v) { return v; });
+
+  var scopeTxt = [];
+  if (D.scope.tmo) scopeTxt.push('T-Mobile: ' + (D.scope.tmo === 'all' ? 'all users' : 'my scripts'));
+  if (D.scope.vz) scopeTxt.push('Verizon: ' + (D.scope.vz === 'all' ? 'all users' : 'my scripts'));
+  $('mxa-sub').textContent = (scopeTxt.join(' · ') || 'No script access') + ' · ' + fN(ROWS.length) + ' jobs, ' + fN(DIM.market.length) + ' markets';
+  $('mxa-fresh').innerHTML = (D.db || []).map(function (d) {
+    return '<span class="fresh"' + tip('<b>' + (d.app === 'vz' ? 'Verizon' : 'T-Mobile') + ' reference DB</b><br>Last update: ' + fDT(d.last) + '<br>Status: ' + esc(d.status) + '<br>Total updates: ' + fN(d.n)) + '>' + (d.app === 'vz' ? 'VZ' : 'TMO') + ' DB updated <b>' + ago(d.last) + '</b> · ' + esc(d.status) + '</span>';
+  }).join('');
+  FRESH = TIPS.slice();
+
+  root.addEventListener('click', function (e) {
+    var t = e.target.closest('button,[data-mk],[data-f],[data-msort],[data-ssort],[data-site],[data-uk],[data-usort]');
+    if (!t || !root.contains(t)) return;
+    if (t.hasAttribute('data-p')) { S.preset = t.getAttribute('data-p'); S.sitePage = 0; }
+    else if (t.hasAttribute('data-m')) { S.siteMode = t.getAttribute('data-m'); S.sitePage = 0; }
+    else if (t.hasAttribute('data-clear')) { S[t.getAttribute('data-clear')] = ''; }
+    else if (t.hasAttribute('data-pg')) { S.sitePage += +t.getAttribute('data-pg'); renderOnly(); return; }
+    else if (t.hasAttribute('data-close')) { S.site = null; }
+    else if (t.id === 'mxa-reset') { S.preset = '90'; S.app = S.market = S.sw = S.status = S.q = S.user = ''; S.siteMode = 'all'; S.site = null; S.sitePage = 0; }
+    else if (t.id === 'mxa-csv') { exportCSV(); return; }
+    else if (t.hasAttribute('data-mk')) { var k = t.getAttribute('data-mk'); S.market = S.market === k ? '' : k; S.sitePage = 0; }
+    else if (t.hasAttribute('data-f')) { var f = t.getAttribute('data-f'), v = t.getAttribute('data-v'); S[f] = S[f] === v ? '' : v; S.sitePage = 0; }
+    else if (t.hasAttribute('data-dm')) { S.dmode = t.getAttribute('data-dm'); }
+    else if (t.hasAttribute('data-uk')) { var uk = t.getAttribute('data-uk'); S.user = S.user === uk ? '' : uk; S.sitePage = 0; }
+    else if (t.hasAttribute('data-usort')) { var uc = t.getAttribute('data-usort'); S.uSort = [uc, S.uSort[0] === uc ? -S.uSort[1] : (/^(name|topm)$/.test(uc) ? 1 : -1)]; }
+    else if (t.hasAttribute('data-msort')) { var c = t.getAttribute('data-msort'); S.mktSort = [c, S.mktSort[0] === c ? -S.mktSort[1] : (c === 'name' ? 1 : -1)]; }
+    else if (t.hasAttribute('data-ssort')) { var c2 = t.getAttribute('data-ssort'); S.siteSort = [c2, S.siteSort[0] === c2 ? -S.siteSort[1] : (/^(site|mkn|swn|app|lastSt)$/.test(c2) ? 1 : -1)]; }
+    else if (t.hasAttribute('data-site')) { var sk = t.getAttribute('data-site'); S.site = S.site === sk ? null : sk; renderDetail(); markSiteSel(); if (S.site) $('mxa-detail').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+    else return;
+    renderOnly();
+  });
+  function markSiteSel() { [].forEach.call($('mxa-sites').querySelectorAll('tr[data-site]'), function (tr) { tr.classList.toggle('sel', tr.getAttribute('data-site') === S.site); }); }
+  function onSel(id, key) { $(id).addEventListener('change', function () { S[key] = this.value; S.sitePage = 0; renderOnly(); }); }
+  onSel('mxa-app', 'app'); onSel('mxa-market', 'market'); onSel('mxa-sw', 'sw'); onSel('mxa-status', 'status');
+  ['mxa-from', 'mxa-to'].forEach(function (id) { $(id).addEventListener('change', function () { S.preset = 'custom'; S.from = $('mxa-from').value; S.to = $('mxa-to').value; S.sitePage = 0; renderOnly(); }); });
+  var qT; $('mxa-q').addEventListener('input', function () { var v = this.value.trim().toLowerCase(); clearTimeout(qT); qT = setTimeout(function () { S.q = v; S.sitePage = 0; renderOnly(); }, 200); });
+
+  function renderOnly() { render(); }
+
+  // tooltip
+  var tipEl = document.getElementById('mxa-tip');
+  root.addEventListener('mousemove', function (e) {
+    var t = e.target.closest && e.target.closest('[data-ti]');
+    if (!t) { tipEl.style.display = 'none'; if ($('mxa-guide')) $('mxa-guide').style.display = 'none'; return; }
+    tipEl.innerHTML = TIPS[+t.getAttribute('data-ti')] || ''; tipEl.style.display = 'block';
+    var gx = t.getAttribute('data-gx'), gl = $('mxa-guide');
+    if (gl) { if (gx) { gl.setAttribute('x1', gx); gl.setAttribute('x2', gx); gl.style.display = ''; } else gl.style.display = 'none'; }
+    var x = e.clientX + 14, y = e.clientY + 14, w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+    if (x + w > window.innerWidth - 8) x = e.clientX - w - 14; if (y + h > window.innerHeight - 8) y = e.clientY - h - 14;
+    tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px';
+  });
+  root.addEventListener('mouseleave', function () { tipEl.style.display = 'none'; });
+
+  // first paint: if nothing in last 90 days, open on "All"
+  var now = Date.now() / 1000;
+  if (ROWS.length && ROWS[ROWS.length - 1][T] < now - 89 * 86400) S.preset = 'all';
+  render();
+  var lastW = root.clientWidth, rT;
+  window.addEventListener('resize', function () { clearTimeout(rT); rT = setTimeout(function () { if (Math.abs(root.clientWidth - lastW) > 20) { lastW = root.clientWidth; render(); } }, 200); });
+  var sbt = document.getElementById('sidebarToggle');
+  if (sbt) sbt.addEventListener('click', function () { setTimeout(function () { lastW = root.clientWidth; render(); }, 350); });
+})();
+{% endverbatim %}
+</script>

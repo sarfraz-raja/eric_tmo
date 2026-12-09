@@ -14,6 +14,13 @@ from .tmo_data import get_cell_type
 # }
 
 class nr_05_EUtranRelation(tmo_xml_base):
+    # 18-Nov-2026 | Requested by: Suresh Uniyal | Sarfraz A. Raja | Changed by: Vinay Gupta
+    # If BB Type in CIQ is different from DCGK (BBChange = True), do NOT check DCGK for
+    # EUtranFreqRelation and Mcpc/UeMC FreqRelProfiles -> always create them (DB values + rules).
+    # Earlier these MOs were copied from the old node (DCGK) without 'create' (issue on IE94672A).
+    # TO REVERT: set BBCHANGE_SKIP_DCGK = False (old behaviour comes back, no other change needed).
+    BBCHANGE_SKIP_DCGK = True
+
     def __init__(self, usid: tmo_usid_data, node: str):
         super().__init__(usid=usid, node=node)
         if len(self.gnbdata) == 0: return
@@ -161,7 +168,8 @@ class nr_05_EUtranRelation(tmo_xml_base):
                             moc = mo_ldn.split(',')[-1].split('=')[0]
                             mo_fdn_ref = self.check_if_mo_exist_for_ldn_get_fdn(node=self.node, mo_ldn=mo_ldn)
                             if (mo_ldn in mos_list) or (mo_fdn_ref and not self.gnbdata['BBChange']): continue
-                            elif mo_fdn_ref and self.gnbdata['BBChange']:
+                            # 18-Nov-2026 (Suresh Uniyal | Sarfraz A. Raja): skip this DCGK copy when BBChange, see BBCHANGE_SKIP_DCGK
+                            elif mo_fdn_ref and self.gnbdata['BBChange'] and not self.BBCHANGE_SKIP_DCGK:
                                 mos_list += [mo_ldn]
                                 ref_mo_dict = self.get_mo_dict_from_moc_node_fdn_moid(
                                     moc=moc, node=self.node, mo_fdn=mo_fdn_ref, moid=mo_ldn.split('=')[-1])
@@ -181,7 +189,8 @@ class nr_05_EUtranRelation(tmo_xml_base):
                     rel_mo_dict = {}
                     rel_fdn = self.check_if_mo_exist_for_ldn_get_fdn(node=self.node, mo_ldn=rel_ldn)
                     if rel_fdn and not self.gnbdata['BBChange']: pass
-                    elif rel_fdn and self.gnbdata['BBChange']:
+                    # 18-Nov-2026 (Sarfraz A. Raja): skip this DCGK copy when BBChange, see BBCHANGE_SKIP_DCGK
+                    elif rel_fdn and self.gnbdata['BBChange'] and not self.BBCHANGE_SKIP_DCGK:
                         rel_mo_dict = self.get_mo_dict_from_moc_node_fdn_moid(
                             moc='EUtranFreqRelation', node=self.node, mo_fdn=rel_fdn, moid=rel_ldn.split('=')[-1])
                         rel_mo_dict |= ref_dict

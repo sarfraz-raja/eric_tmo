@@ -7,6 +7,7 @@ urlpatterns = [
     path('sitelist/', views.sitelist_tmobile, name="sitelist_tmobile"),
     path('convert/', views.convert_tmobile, name="convert_tmobile"),
     path('convert/template/', views.convert_template_tmobile, name="convert_template_tmobile"),
+    path('compare/', views.compare_tmobile, name="compare_tmobile"),  # 07-Dec-2026 XML Compare (Sawan, UST)
     ]
 
 # from django.conf import settings

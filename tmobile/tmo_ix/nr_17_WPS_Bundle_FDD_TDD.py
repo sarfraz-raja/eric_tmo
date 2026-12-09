@@ -1,9 +1,21 @@
 import os
 from .tmo_usid_data import tmo_usid_data
 from .tmo_xml_base import tmo_xml_base
+from .tmo_xml_mos_model import tmo_xml_mos_model
 
 
-class nr_17_WPS_Bundle_FDD_TDD(tmo_xml_base):
+class nr_17_WPS_Bundle_FDD_TDD(tmo_xml_mos_model, tmo_xml_base):
+    # 30-Nov-2026 | Requested by: Amit Kumar (UST) | Changed by: Vinay Gupta
+    # MOS to XML (UST conversion list). XML is the main script, the same MOS goes to BACKUP_SCRIPT.
+    # TO REVERT: set XML_ENABLED = False (MOS script exactly as before).
+    XML_ENABLED = True
+    # 03-Dec-2026 | Requested by: Suresh Uniyal (UST) | Changed by: Vinay Gupta
+    # Till IX testing is done: MOS stays the main script, XML goes to BACKUP_SCRIPT.
+    # After testing set XML_IN_MAIN = True (XML main, MOS in BACKUP_SCRIPT).
+    # 09-Dec-2026 (Suresh Uniyal, UST): tested in IX, XML in main and MOS in BACKUP_SCRIPT. TO REVERT: XML_IN_MAIN = False
+    XML_IN_MAIN = True
+    RPC_ORDER = ['SystemFunctions', 'GNBCUCPFunction', 'GNBCUUPFunction', 'GNBDUFunction']
+
     def __init__(self, usid: tmo_usid_data, node: str):
         super().__init__(usid=usid, node=node)
         if len(self.gnbdata) == 0: return
@@ -932,3 +944,187 @@ hget ,BarringGroup
 hget ,UeAdmissionGroupDefinition
 
 """]
+
+        # 30-Nov-2026 (Amit Kumar, UST): XML from the same MOS logic, checks done on the node model (see xml_wps_settings)
+        # MOS exits on SW older than 24Q2 -> MOS kept as before
+        if self.XML_ENABLED and self.usid.client.software.swname[:9] >= 'TMO_24_Q2':
+            if self.XML_IN_MAIN: self.write_backup_script_file(script_list=self.script_list)
+            try:
+                rpcs = self.xml_wps_settings()
+                xml = [self.rcp_msg_capabilities()] + rpcs + [self.rcp_msg_close()] if len(rpcs) > 0 else []
+                if self.XML_IN_MAIN: self.script_list = xml
+                elif len(xml) > 0: self.write_backup_script_file(script_list=xml)
+            except Exception as e:
+                self.usid.log.info(F'nr_17_WPS_Bundle_FDD_TDD {self.node}: XML not created ({e})')
+                if self.XML_IN_MAIN: self.script_list = []
+
+    def xml_wps_settings(self) -> list:
+        """
+        30-Nov-2026 | Requested by: Amit Kumar (UST) | Changed by: Vinay Gupta
+        Same settings as the MOS above, in the same order (later set wins). MOS checks (pr / get / if) are done on the
+        node model: DCGK (BB same) + MOs created by the XML scripts already written for this node (nr_03, nr_04, ...).
+        MOS cr / crn on an existing MO fails and sets nothing -> crn() below creates only when the MO is missing.
+        Enum values: MOS number -> MOM 26.Q3 name (aqmMode 1 = MODE1, schedulingAlgorithm 1 = PRIORITIZED_RATE ...).
+        Not in XML (MOS only, BACKUP_SCRIPT): SW version exit (checked in __init__), hget checks at the end.
+        """
+        self.model_init(skip_files=('nr_17_WPS_Bundle_FDD_TDD',))
+        cucp, cuup, du = 'GNBCUCPFunction=1', 'GNBCUUPFunction=1', 'GNBDUFunction=1'
+        sp = F'{du},UeCC=1,SchedulingProfile='
+        feature = lambda cxc: self.x_set(F'SystemFunctions=1,Lm=1,FeatureState={cxc}', {'featureState': 'ACTIVATED'}, force=True)
+
+        def crn(ldn, attrs):
+            if not self.exists(ldn): self.x_set(ldn, attrs, create=True)
+
+        # Remove SchedulingProfile 5qi7-9 (SD_7000: 5qi6-9), references removed first
+        for sd, first, qis, refs in [('SD_2000', '7', '789', '789'), ('SD_4000', '7', '789', '789'), ('SD_6000', '7', '789', '789'),
+                                     ('SD_7000', '6', '6789', ['6', '7', '8', '9', '128']), ('SD_8000', '7', '789', '789')]:
+            if self.exists(F'{sp}{sd}_SST_1_5QI{first}'):
+                for q in refs: self.x_unset(F'{du},DU5qiTable={sd},DU5qi={q}', ['schedulingProfileRef'])
+                for q in qis: self.x_delete(F'{sp}{sd}_SST_1_5QI{q}')
+        # SD_7000 ResourcePartition / PartitionMapping removal (x_delete: only when present)
+        self.x_delete(F'{cucp},ResourcePartitions=1,ResourcePartition=SD_7000')
+        self.x_delete(F'{du},ResourceAllocationPolicies=1,CellResourceMapping=1,PartitionMapping=SD_7000')
+
+        # 5qi 128 in table 1 / 2 (when the table is present)
+        du_ref = {'drbRlcRef': F'{du},UeCC=1,RadioLinkControl=1,DrbRlc=Default', 'puschRepRef': F'{du},UeCC=1,PuschRep=Default',
+                  'srHandlingRef': F'{du},UeCC=1,SrHandling=Default'}
+        du_qi = {'aqmMode': 'MODE1', 'drbRlcInDu5qiEnabled': 'false', **du_ref, 'drbUpRef': F'{du},UeCC=1,DrbUp=Default_other',
+                 'dscp': '12', 'estimatedE2ERTT': '50', 'logicalChannelGroupId': '5', 'logicalChannelRef': F'{du},UeCC=1,LogicalChannel=Default',
+                 'packetDelayBudget': '280', 'packetDelayBudgetOffset': '0', 'pref5qiSrPeriodicityPool': 'SR_PERIODICITY_POOL_1'}
+        up_qi = {'aqmMode': 'MODE1', 'counterActiveMode': 'false', 'dcDlPdcpAggrPrioCg': 'SCG_PRIO', 'dcDlPdcpAggrTimeDiffCg': 'YOUNGEST_CG',
+                 'dcDlPdcpAggrTimeDiffProhibit': '200', 'dcDlPdcpAggrTimeDiffThresh': '150', 'drbRef': F'{cuup},UeCC=1,Drb=Default_other',
+                 'dscp': '12', 'estimatedE2ERTT': '50', 'packetDelayBudget': '280', 'packetDelayBudgetOffset': '0', 'tOooUlDelivery': '150'}
+        cp_qi = {'pdcpSnSize': '18', 'rlcMode': 'AM', 'tPdcpDiscard': '750', 'tReorderingDl': '200', 'tReorderingUl': '200'}
+
+        def qi_attrs(moc, qi):
+            attrs = {'DU5qi': {**du_qi, 'priorityLevel': '45' if qi == '128' else '55'}, 'CUUP5qi': up_qi, 'CUCP5qi': cp_qi}[moc]
+            return {**attrs, 'profile5qi': qi}
+        tables = [(du, 'DU5qi'), (cuup, 'CUUP5qi'), (cucp, 'CUCP5qi')]
+        for t in ['1', '2']:
+            if self.exists(F'{du},DU5qiTable={t}'):
+                for fn, moc in tables: crn(F'{fn},{moc}Table={t},{moc}=128', qi_attrs(moc, '128'))
+        # SD_7000 / SD_7001 tables with 5qi 6 (only when the table is missing), then 5qi 128
+        for fn, moc in tables:
+            for sd in ['SD_7000', 'SD_7001']:
+                if not self.exists(F'{fn},{moc}Table={sd}'):
+                    self.x_set(F'{fn},{moc}Table={sd}', {}, create=True)
+                    self.x_set(F'{fn},{moc}Table={sd},{moc}=6', qi_attrs(moc, '6'), create=True)
+        for sd in ['SD_7000', 'SD_7001']:
+            for fn, moc in tables: crn(F'{fn},{moc}Table={sd},{moc}=128', qi_attrs(moc, '128'))
+
+        # AqmCfg / Drb / DrbUp WPS_User
+        drb, aqm_up = F'{cuup},UeCC=1,Drb=WPS_User', F'{cuup},UeCC=1,AqmCfg=WPS_User'
+        crn(drb, {})
+        crn(aqm_up, {'aqmMode': 'MODE1', 'estimatedE2ERTT': '50', 'tDiscardDl': '56', 'tOooUlDelivery': '150'})
+        crn(F'{drb},DrbUeCfg=Base', {})
+        self.x_set(F'{drb},DrbUeCfg=Base', {'aqmCfgRef': aqm_up, 'dcDlCfgRef': F'{cuup},UeCC=1,DcDlCfg=Default'})
+        for sd in ['SD_7000', 'SD_7001']:
+            for q in ['6', '128']: self.x_set(F'{cuup},CUUP5qiTable={sd},CUUP5qi={q}', {'drbRef': drb})
+        drbup, aqm_du = F'{du},UeCC=1,DrbUp=WPS_User', F'{du},UeCC=1,AqmCfg=WPS_User'
+        crn(drbup, {})
+        crn(aqm_du, {'aqmMode': 'MODE1', 'estimatedE2ERTT': '50', 'tDiscardDl': '56'})
+        crn(F'{drbup},DrbUpUeCfg=Base', {})
+        self.x_set(F'{drbup},DrbUpUeCfg=Base', {'aqmCfgRef': aqm_du})
+        for sd in ['SD_7000', 'SD_7001']:
+            for q in ['6', '128']: self.x_set(F'{du},DU5qiTable={sd},DU5qi={q}', {'drbUpRef': drbup})
+
+        # WPS SchedulingProfiles
+        for name, mode, alg, label in [('WPS_User_5QI128', 'RP_ONLY', 'PRIORITIZED_RATE', 'WPS_Non_Slice_5QI128'),
+                                       ('WPS_Slice_User_5QI128', 'RP_AND_PDB', 'PRIORITIZED_RATE', 'WPS_First_Responder_5QI128'),
+                                       ('WPS_Slice_User_5QI6', 'RP_AND_PDB', 'RESOURCE_FAIR', 'WPS_First_Responder_5QI6')]:
+            crn(sp + name, {'dlCaSchedulingMode': 'UNLIMITED', 'essResourceAllocationMode': 'SCHED_POLICY', 'relativePriority': '128',
+                            'relativePriorityMode': mode, 'schedulingAlgorithm': alg, 'userLabel': label})
+        for sd in ['SD_7000', 'SD_7001']:
+            self.x_set(F'{du},DU5qiTable={sd},DU5qi=6', {'schedulingProfileRef': sp + 'WPS_Slice_User_5QI6'})
+            self.x_set(F'{du},DU5qiTable={sd},DU5qi=128', {'schedulingProfileRef': sp + 'WPS_Slice_User_5QI128'})
+        for name in ['WPS_Slice_User_5QI6', 'WPS_Slice_User_5QI128']:
+            self.x_set(sp + name, {'relativePriority': '128', 'relativePriorityMode': 'RP_AND_PDB'})
+        for sd in ['SD_7000', 'SD_7001']:
+            for q in ['6', '128']: self.x_set(F'{du},DU5qiTable={sd},DU5qi={q}', {'packetDelayBudget': '56'})
+
+        # Target bit rate (rate / resource based priority)
+        for cxc in ['CXC4012531', 'CXC4012475', 'CXC4012659']: feature(cxc)
+        rates = [('WPS_User_5QI128', '600', '600'), ('WPS_Slice_User_5QI128', '1000', '600')]
+        for name, _, _ in rates:
+            crn(F'{sp}{name},DlRateBasedPriority=1', {})
+            crn(F'{sp}{name},UlRateBasedPriority=1', {})
+        for name, dl, ul in rates:
+            self.x_set(F'{sp}{name},DlRateBasedPriority=1', {'dlPrioritizedRate': dl})
+            self.x_set(F'{sp}{name},UlRateBasedPriority=1', {'ulPrioritizedRate': ul})
+        for name, _, _ in rates:
+            crn(F'{sp}{name},DlResourceBasedPriority=1', {})
+            crn(F'{sp}{name},UlResourceBasedPriority=1', {})
+        for name, alg in [('WPS_User_5QI128', 'PRIORITIZED_RATE'), ('WPS_Slice_User_5QI128', 'PRIORITIZED_RATE'), ('WPS_Slice_User_5QI6', 'RESOURCE_FAIR')]:
+            self.x_set(sp + name, {'schedulingAlgorithm': alg, 'ulSchedulingAlgorithm': alg})
+        for name, _, _ in rates:
+            self.x_set(F'{sp}{name},DlRateBasedPriority=1', {'dlDemotedRelativePriority': 'true'})
+            self.x_set(F'{sp}{name},UlRateBasedPriority=1', {'ulDemotedRelativePriority': 'true'})
+
+        # PriorityDomainMapping
+        qpm = F'{du},QosPriorityMapping=1'
+        crn(qpm, {})
+        for name, dom, levels in [('5QI1', '16', ['20']), ('5QI2', '18', ['40']), ('5QI5', '4', ['10']), ('5QI6_7_8_9', '48', ['60', '70', '80', '90'])]:
+            crn(F'{qpm},PriorityDomainMapping={name}', {'priorityDomain': dom, 'priorityLevelsList': levels})
+        # Relative priority 5QI6-9
+        for q, rp in [('6', '128'), ('7', '32'), ('8', '16'), ('9', '8')]:
+            if not self.exists(F'{sp}5QI{q}'):
+                self.x_set(F'{sp}5QI{q}', {'dlCaSchedulingMode': 'UNLIMITED', 'essResourceAllocationMode': 'SCHED_POLICY', 'relativePriority': rp,
+                                          'relativePriorityMode': 'RP_ONLY', 'schedulingAlgorithm': 'RESOURCE_FAIR', 'userLabel': F'NRSA_5QI{q}'}, create=True)
+            else:
+                self.x_set(F'{sp}5QI{q}', {'relativePriority': rp})
+        crn(F'{qpm},PriorityDomainMapping=5QI_128_WPS_User', {'priorityDomain': '30', 'priorityLevelsList': ['45']})
+        self.x_set(F'{qpm},PriorityDomainMapping=5QI6_7_8_9', {'priorityLevelsList': ['55', '60', '70', '80', '90']})
+        self.x_set_all(r'GNBDUFunction=1,DU5qiTable=SD_700.*,DU5qi=6$', 'DU5qi', {'priorityLevel': '55'})
+        self.x_set_all(r'GNBDUFunction=1,DU5qiTable=SD_700.*,DU5qi=128$', 'DU5qi', {'priorityLevel': '45'})
+        self.x_set_all(r'GNBDUFunction=1,DU5qiTable=[12],DU5qi=128$', 'DU5qi', {'schedulingProfileRef': sp + 'WPS_User_5QI128'})
+        self.x_set_all(r'GNBDUFunction=1,DU5qiTable=[12],DU5qi=128$', 'DU5qi', {'priorityLevel': '45'})
+
+        # SD_7001 to NRCellDU and CUUP (sNSSAIList)
+        snssai = [{'sd': sd, 'sst': '1'} for sd in ['16777215', '1000', '1001', '2000', '3000', '3001', '3002', '4000', '5000', '5001', '5002',
+                                                    '6000', '6001', '7000', '7001', '8000', '8001', '9000', '9001', '9002', '10000']]
+        self.x_set_all(r'GNBDUFunction=1,NRCellDU=', 'NRCellDU', {'sNSSAIList': snssai})
+        self.x_set(cuup, {'sNSSAIList': snssai})
+
+        # UE grouping WPS 5QI128
+        ugs = F'{cucp},UeGroupSelection=1'
+        crn(ugs, {F'validityTime{c}Cause': '6' for c in ['Emergency', 'HighPrioAcc', 'McsPrioAcc', 'MoData', 'MoSignalling', 'MoSms',
+                                                          'MoVideoCall', 'MoVoiceCall', 'MpsPrioAcc', 'MtAccess']})
+        crn(F'{ugs},UeAdmissionGroupDefinition=WPS_Users', {'selectionCriteria': '5qi==128 || qci==128 || rrcEstResCause==mps-PriorityAccess || arp<6',
+                                                            'ueAdmissionGroupId': '1', 'ueAdmissionGroupPriority': '100', 'userLabel': 'WPS_Users'})
+        # Admission control WPS
+        for cxc in ['CXC4012593', 'CXC4012705']: feature(cxc)
+        self.x_set(F'{du},AdmissionControl=1', {'rrcMpsPriorityAccessPrio': '1'})
+        # maxConnectedUe: TDD (A cells) 1000, FDD (I/J/K cells) 500 - FDD runs last in MOS.
+        # MOS sets it only for Baseband 5216 / 6630 / 6648 and RAN Processor boards (6651 / 6655 / 6672), not for 6502.
+        if str(self.gnbdata.get('BBType') or '') in ['5216', '6630', '6648', '6651', '6655', '6672']:
+            max_ue = None
+            if len(self.find(r'GNBDUFunction=1,NRCellDU=A', 'NRCellDU')) > 0: max_ue = '1000'
+            if len(self.find(r'GNBDUFunction=1,NRCellDU=[KJI]', 'NRCellDU')) > 0: max_ue = '500'
+            if max_ue: self.x_set(F'{cucp},AdmissionControl=1,AdmissionLimit=Default', {'maxConnectedUe': max_ue, 'preemptionRate': '100'})
+        ap = F'{cucp},AdmissionControl=1,AdmissionPriority=TMO_WPS'
+        crn(ap, {'ueConfGroupType': 'UE_ADMISSION_GROUP'})
+        self.x_set_all(r'GNBCUCPFunction=1,NRCellCU=', 'NRCellCU', {'admissionPriorityRef': ap})
+        crn(F'{ap},AdmissionPriorityUeCfg=WPS', {'ueConfGroupList': ['1'], 'uePriority': '100'})
+        # UE grouping emergency calls
+        crn(F'{ugs},UeAdmissionGroupDefinition=E911_Users', {'selectionCriteria': 'rrcEstResCause==emergency || arp==6', 'ueAdmissionGroupId': '2',
+                                                             'ueAdmissionGroupPriority': '101', 'userLabel': 'E911_Users'})
+        crn(F'{ap},AdmissionPriorityUeCfg=E911_Users', {'ueConfGroupList': ['2'], 'uePriority': '101'})
+        uac = F'{cucp},AdmissionControl=1,Uac=1,UacProfile=TMO_WPS'
+        crn(uac, {'barringEnabled': 'true'})
+        self.x_set_all(r'GNBCUCPFunction=1,NRCellCU=', 'NRCellCU', {'uacProfileRef': uac})
+        # Barring group
+        crn(F'{uac},BarringGroup=WPS', {'accessCategoryList': ['1', '3', '4', '5', '6', '7', '8', '9', '10'], 'barringTime': '16',
+                                        'cellUsageBarringMax': '95', 'cellUsageBarringStart': '93', 'maxBarringProbability': '95',
+                                        'rejRatioBarringMax': '95', 'rejRatioBarringStart': '93',
+                                        **{F'startBarringAi{i}': '100' for i in ['1', '11', '12', '13', '14', '15', '2']}})
+
+        # Parameter compliance if pre-existing
+        up_c = {k: v for k, v in up_qi.items() if k != 'drbRef'}
+        du_c = {k: v for k, v in du_qi.items() if k not in ['drbUpRef', 'logicalChannelRef', 'packetDelayBudget']}
+        self.x_set_all(r'GNBCUUPFunction=1,CUUP5qiTable=SD_700.*,CUUP5qi=(6|128)$', 'CUUP5qi', up_c)
+        self.x_set_all(r'GNBDUFunction=1,DU5qiTable=SD_700.*,DU5qi=(6|128)$', 'DU5qi', du_c)
+        self.x_set_all(r'GNBCUCPFunction=1,CUCP5qiTable=SD_700.*,CUCP5qi=(6|128)$', 'CUCP5qi', cp_qi)
+        self.x_set_all(r'GNBCUUPFunction=1,CUUP5qiTable=[12],CUUP5qi=128$', 'CUUP5qi', up_c)
+        self.x_set_all(r'GNBDUFunction=1,DU5qiTable=[12],DU5qi=128$', 'DU5qi', {**du_c, 'packetDelayBudget': '280'})
+        self.x_set_all(r'GNBCUCPFunction=1,CUCP5qiTable=[12],CUCP5qi=128$', 'CUCP5qi', cp_qi)
+        return self.build_rpc_list(msg_prefix='wps', group_order=self.RPC_ORDER)

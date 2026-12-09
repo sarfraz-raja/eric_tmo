@@ -1602,7 +1602,8 @@ class tmo_usid_data:
                     new_antenna.append(tmp_dict1)
                 
                 elif (('AIR32' in fru) or ('4415' in fru) or ('4449' in fru) or ('4480' in fru) or ('4402' in fru) or
-                      ('4455' in fru) or ('4435' in fru) or ('4455' in fru) or ('4495' in fru)):
+                      ('4455' in fru) or ('4435' in fru) or ('4455' in fru) or ('4495' in fru) or
+                      ('4461' in fru)):  # 04-Dec-2026 (Suresh Uniyal, UST): new radio 4461 (4 RfPort A-D + R, DATA_1/2). TO REVERT: remove '4461'
                     for i in rfbids:
                         if i == 2: j = i
                         elif i == 3: j = i - 2

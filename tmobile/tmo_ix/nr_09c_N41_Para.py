@@ -1,10 +1,16 @@
 from .tmo_usid_data import tmo_usid_data
 from .tmo_xml_base import tmo_xml_base
 from .tmo_data import global_amos_logic
+from .tmo_xml_mos_model import tmo_xml_mos_model
 import re
 
 
-class nr_09c_N41_Para(tmo_xml_base):
+class nr_09c_N41_Para(tmo_xml_mos_model, tmo_xml_base):
+    # 20-Nov-2026 | Changed by: Vinay Gupta | MOS to XML (UST conversion list), MOS kept in BACKUP_SCRIPT
+    # rpc load order (message-id n41para_<group>): features first, then CU-CP, CU-UP, DU, references last
+    NR10_POST_MOS = True     # 25-Nov-2026 (Amit Kumar, UST): see nr10_post_relations()
+    RPC_ORDER = ['SystemFunctions', 'NodeSupport', 'GNBCUCPFunction', 'GNBCUUPFunction', 'GNBDUFunction']
+
     def __init__(self, usid: tmo_usid_data, node: str):
         super().__init__(usid=usid, node=node)
         if len(self.gnbdata) == 0: return
@@ -21,6 +27,198 @@ class nr_09c_N41_Para(tmo_xml_base):
         self.script_list += self.get_unlock_cells()
         if len(self.script_list) > 0:
             self.script_list = self.activity_check('Pre') + self.script_list + self.activity_check('Post')
+            # XML is the main script, the same MOS goes to BACKUP_SCRIPT
+            self.write_backup_script_file(script_list=self.script_list)
+            try:
+                rpcs = self.xml_parameter_settings()
+                self.script_list = [self.rcp_msg_capabilities()] + rpcs + [self.rcp_msg_close()] if len(rpcs) > 0 else []
+                # 25-Nov-2026 (Amit Kumar, UST): commands not in XML go to the end of NR10 (see nr10_post_relations)
+                if self.NR10_POST_MOS and len(rpcs) > 0:
+                    self.usid.__dict__.setdefault('nr10_post_mos', {}).setdefault(self.node, []).extend(self.nr10_post_relations())
+            except Exception as e:
+                self.usid.log.info(F'nr_09c_N41_Para {self.node}: XML not created ({e}), MOS script available in BACKUP_SCRIPT')
+                self.script_list = []
+
+    def xml_parameter_settings(self) -> list:
+        """
+        Same settings as parameter_settings() (MOS), checks done on the node model (see tmo_xml_mos_model).
+        Not in XML (MOS only, BACKUP_SCRIPT): lock/unlock cells, scw (RP2508, RC960, RP904, RP3290),
+        FmAlarmType isNotified, activity checks.
+        """
+        self.model_init(skip_files=('nr_09c_N41_Para',))
+        a_du = self.find(r'GNBDUFunction=1,NRCellDU=A', 'NRCellDU')
+        a_cu = self.find(r'GNBCUCPFunction=1,NRCellCU=A', 'NRCellCU')
+        if len(a_du) == 0: return []
+        all_du = self.find(r'GNBDUFunction=1,NRCellDU=', 'NRCellDU')
+        feature = lambda cxc: self.x_set(F'SystemFunctions=1,Lm=1,FeatureState={cxc}', {'featureState': 'ACTIVATED'}, force=True)
+        aas_b41 = self.radio_match(r'AIR.*64...*B41')
+        cucp, cuup, du = 'GNBCUCPFunction=1', 'GNBCUUPFunction=1', 'GNBDUFunction=1'
+
+        # ResourcePartition FWA / SA -> 5qi table 2
+        for fn, table in [(cucp, 'CUCP5qiTable'), (cuup, 'CUUP5qiTable'), (du, 'DU5qiTable')]:
+            for rp in ['FWA', 'SA']:
+                self.x_set(F'{fn},ResourcePartitions=1,ResourcePartition={rp}', {'related5qiTableRef': F'{fn},{table}=2'})
+        # SrPeriodicityPoolSet
+        self.x_set(F'{du},SrPeriodicityPoolSet=1', {
+            'fddTddUlDlPattern': 'TDD_ULDL_PATTERN_01', 'noOfSrResourcesPool1': '2', 'noOfSrResourcesPool3': '53',
+            'srPeriodicityPool1': 'SR_PERIODICITY_SL10', 'srPeriodicityPool2': 'SR_PERIODICITY_SL20', 'srPeriodicityPool3': 'SR_PERIODICITY_SL40',
+            'srPeriodicityPool4': 'SR_PERIODICITY_SL80', 'srPeriodicityPool5': 'SR_PERIODICITY_SL160', 'subCarrierSpacing': '30'})
+        if aas_b41: self.x_set_all(r'GNBDUFunction=1,NRCellDU=A', 'NRCellDU', {'ssbPowerBoostMMimoSleep': '3'})
+        # CommonBeamforming of the A cell sector carriers
+        for cell in a_du:
+            sc = self.get(cell, 'nRSectorCarrierRef')
+            if sc: self.x_set(F'{sc},CommonBeamforming=1', {'coverageShape': 'MACRO_1', 'digitalTilt': '0'})
+        self.x_set(cuup, {'dcDlPdcpInitialScgRate': '100', 'dcDlAggActTime': '1'})
+        self.x_set(cucp, {'nasInactivityTime': '10'})
+        self.x_set(F'{du},Rrc=1', {'n310': '10'})
+        self.x_set(F'{du},DU5qiTable=1,DU5qi=1', {'puschRepRef': F'{du},UeCC=1,PuschRep=VoNR_Dynamic'})
+        for qi in ['6', '7', '8', '9', '129']:
+            self.x_set(F'{du},DU5qiTable=1,DU5qi={qi}', {'schedulingProfileRef': F'{du},UeCC=1,SchedulingProfile=NSA_5QI{qi}'})
+        # 24-Nov-2026 (Vinay Gupta, UST review UP30976A): system created MO, always on the node -> force (was skipped on new BB)
+        self.x_set(F'{cucp},QciProfileEndcConfigExt=1', {'initialUplinkConf': 'SCG'}, force=True)
+        self.x_set_all(r'GNBCUUPFunction=1,CUUP5qiTable=[12],CUUP5qi=([6789]|128|129)$', 'CUUP5qi', {'estimatedE2ERTT': '100'})
+
+        # UeGroupSelectionProfile=2
+        self.x_set(F'{cucp},UeGroupSelection=1', {}, create=not self.exists(F'{cucp},UeGroupSelection=1'))
+        ldn = F'{cucp},UeGroupSelection=1,UeGroupSelectionProfile=2'
+        self.x_set(ldn, {'ueGroupId': '2', 'ueGroupPriority': '15', 'selectionCriteria': '5qi>=5'}, create=not self.exists(ldn))
+        # CaSCellHandling SA / NSA
+        self.x_set(F'{du},UeCA=1', {}, create=not self.exists(F'{du},UeCA=1'))
+        self.x_set(F'{du},UeCA=1,CaSCellHandling=1', {}, create=not self.exists(F'{du},UeCA=1,CaSCellHandling=1'))
+        for cfg, groups in [('SA', ['2', '1']), ('NSA', ['14'])]:
+            ldn = F'{du},UeCA=1,CaSCellHandling=1,CaSCellHandlingUeCfg={cfg}'
+            if not self.exists(ldn):
+                self.x_set(ldn, {'sCellActDeactDataThres': '100', 'sCellActDeactDataThresHyst': '20', 'sCellDeactDelayTimer': '80',
+                                 'sCellActProhibitTimer': '10', 'sCellDeactProhibitTimer': '250', 'ueGroupList': groups}, create=True)
+            else:
+                self.x_set(ldn, {'sCellActDeactDataThresHyst': '20', 'sCellDeactDelayTimer': '80', 'sCellDeactProhibitTimer': '250'})
+        self.x_set_all(r'NRCellDU=', 'NRCellDU', {'caSCellHandlingRef': F'{du},UeCA=1,CaSCellHandling=1'})
+
+        # BoCS 1.5 (AAS radio AIR64xx B41), MOS runs it again for AIR64xx (air_6648_6649)
+        ep, tsg = F'{cucp},EnergyPerformance=1,EpBoCS=1', F'{cucp},TimeSchedulingGroup=1'
+        adv, prof, tsw = F'{ep},EpBoosterAdvCfg=1', F'{ep},EpBoosterCellProfile=1', F'{tsg},TimeSchedulingWindow=1'
+        if aas_b41 or self.air_6648_6649:
+            if not self.usid.client.timeZone: self.x_set_all(r'GNBCUCPFunction=1,NRCellCU=', 'NRCellCU', {'epBoCSMode': 'DISABLED'})
+            for ldn in [adv, prof, tsg, tsw]: self.x_set(ldn, {}, create=True)
+            self.x_set(tsw, {'epBoosterCellProfileRef': prof})
+            self.x_set(prof, {'epBoosterAdvCfgRef': adv})
+            self.x_set_all(r'GNBCUCPFunction=1,NRCellCU=A', 'NRCellCU', {'epBoCSTimeSchedulingGroupRef': tsg})
+            des = self.find(r'NRCellCU=A.*,DESManagementFunction=1$', 'DESManagementFunction')
+            if any(self.is_val(self.get(_, 'desSwitch'), 'true') for _ in des):
+                for ldn in des: self.x_set(ldn, {'desSwitch': 'false'})
+                self.x_set_all(r'GNBCUCPFunction=1,NRCellCU=A', 'NRCellCU', {'epBoCSMode': 'TIME'})
+            self.x_set(prof, {'wakeupRequiredTime': '600', 'sleepUcfThreshBooster': '1500', 'wakeupUcfThresh': '2500'})
+            self.x_set(adv, {'wakeupPeriodicEsDuration': '120', 'sleepFilterTimePercentage': '90', 'sleepRelBoosterFilterTimePerc': '90',
+                             'sleepEvaluateTimeWindow': '360', 'sleepUcfWakeupThreshFactor': '40', 'wakeupFilterTimePercentage': '80',
+                             'wakeupEvaluateTimeWindow': '600', 'wakeupMissingSampleTime': '300'})
+            feature('CXC4012772')
+            self.x_set(F'{du},UeCC=1,ResourceAllocTypeDl=Default,ResourceAllocTypeDlUeCfg=Base',
+                       {'prefUeResourceAllocDlTypeFr1': 'RESOURCE_ALLOCATION_TYPE_1'})
+
+        # BoCS 1.5 continuation: epLoadMonitoringEnabled on co-sector relations (relations present on the node)
+        sector_map = {301: (1, 21), 302: (2, 22), 303: (3, 23), 304: (4, 24), 311: (1, 21), 312: (2, 22), 313: (3, 23), 314: (4, 24),
+                      321: (1, 21), 322: (2, 22), 323: (3, 23), 324: (4, 24)}
+        rels = [_ for _ in self.find(r'NRCellCU=A.*NRCellRelation=', 'NRCellRelation')
+                if not self.is_val(self.get(_, 'coverageIndicator'), '0', 'NONE')
+                and 'NRFreqRelation=5' not in str(self.get(_, 'nRFreqRelationRef') or '')]
+        if len(rels) > 0:
+            if any(str(self.get(_, 'nRCellRef') or '').startswith(('NRCellCU=', 'GNBCUCPFunction=1,NRCellCU=')) for _ in rels):
+                self.x_set(cucp, {'resourceStatusReportF1Enabled': 'true'})
+            for rel in rels:
+                src = self.get(rel.split(',NRCellRelation=')[0], 'cellLocalId')
+                ext = self.get(str(self.get(rel, 'nRCellRef') or ''), 'cellLocalId')
+                if str(src).isdigit() and str(ext).isdigit() and int(ext) in sector_map.get(int(src), ()):
+                    self.x_set(rel, {'epLoadMonitoringEnabled': 'true'})
+
+        # Auto DST / BoCS time window (UTC) per time zone
+        qs_cells = self.find(r'GNBDUFunction=1,NRCellDU=[QS]', 'NRCellDU')
+        if (len(a_du) > 0 and len(qs_cells) == 0) or self.air_6648_6649:
+            tz = self.usid.client.timeZone
+            offset = {'US/Hawaii': '-10:00', 'US/Pacific': '-08:00', 'US/Mountain': '-07:00', 'US/Central': '-06:00', 'US/Eastern': '-05:00'}
+            window = {'US/Eastern': ('06:00', '10:45'), 'US/Central': ('07:00', '11:45'), 'US/Mountain': ('08:00', '12:45'),
+                      'US/Pacific': ('09:00', '13:45'), 'US/Hawaii': ('11:00', '15:45')}
+            if tz in offset: self.x_set('NodeSupport=1,TimeSettings=1', {'timeOffset': offset[tz]}, force=True)
+            if tz in window: self.x_set(tsw, {'startTime': window[tz][0], 'stopTime': window[tz][1]})
+            if len(a_du) > 0 and len(qs_cells) == 0:
+                self.x_set(adv, {'sleepEvaluateTimeWindow': '360', 'sleepUcfWakeupThreshFactor': '60'})
+                self.x_set(prof, {'sleepUcfThreshBooster': '3500'})
+
+        # NR Booster Carrier Sleep - TDD traffic based (cells in epBoCSMode TIME)
+        time_cells = [_ for _ in self.find(r'NRCellCU=', 'NRCellCU') if self.is_val(self.get(_, 'epBoCSMode'), '1', 'TIME')]
+        if len(time_cells) > 0:
+            for ldn in time_cells: self.x_set(ldn, {'epBoCSMode': 'MULTI_LAYER_TRAFFIC'})
+            self.x_set(adv, {'wakeupPeriodicEsDuration': '0', 'sleepEvaluateTimeWindow': '600'})
+            self.x_set(prof, {'sleepUcfThreshBooster': '2500'})
+
+        # NR Capacity Boost MB (Gen3 SW, AIR64xx, < 7 A/Q/S cells, CXC4012510 active)
+        aqs = self.find(r'GNBDUFunction=1,NRCellDU=[AQS]', 'NRCellDU')
+        gen3 = re.search(r'/2\b', str(self.gnbdata.get('sw') or '')) is not None
+        lic = self.is_val(self.get('SystemFunctions=1,Lm=1,FeatureState=CXC4012510', 'featureState'), '1', 'ACTIVATED')
+        if gen3 and self.radio_match(r'AIR.*64...*B..') and len(aqs) < 7 and lic:
+            for ldn in aqs: self.x_set(ldn, {'srsHoppingBandwidth': 'FULL'})
+            ok = [_ for _ in aqs if self.is_val(self.get(_, 'advancedDlSuMimoEnabled'), 'true')
+                  and not self.is_val(self.get(_, 'tddSpecialSlotPattern'), '2') and not self.is_val(self.get(_, 'tddUlDlPattern'), '2')]
+            feature('CXC4012790')
+            for ldn in ok: self.x_set(ldn, {'srsCapacityBoostEnabled': 'true'})
+
+        # CB MU MIMO (AIR64xx B41)
+        if aas_b41:
+            feature('CXC4012406')
+            self.x_set_all(r'GNBDUFunction=1,NRCellDU=A', 'NRCellDU', {'dlMaxMuMimoLayers': '8'})
+        # Energy-optimized Slot Allocation
+        feature('CXC4012795')
+        self.x_set(F'{du},RadioBearerTable=1,SignalingRadioBearer=1', {'rlcAckPduDelayMode': 'NO_DELAY'})
+        self.x_set(F'{du},UeCC=1,RadioLinkControl=1,DrbRlc=Default,DrbRlcUeCfg=Base', {'rlcAckPduDelayMode': 'BALANCED'})
+        # Priority Paging
+        feature('CXC4012781')
+        self.x_set(F'{du},AdmissionControl=1', {'pagingPrioThreshold': 'PRIO_LEVEL_6'})
+        self.x_set(F'{cucp},UeGroupSelection=1,UeAdmissionGroupDefinition=E911_Users',
+                   {'selectionCriteria': 'rrcEstResCause == emergency || arp==6 || pagingPrio == 6'})
+        self.x_set(F'{cucp},UeGroupSelection=1,UeAdmissionGroupDefinition=WPS_Users',
+                   {'selectionCriteria': '5qi==128 || rrcEstResCause==mps-PriorityAccess || qci==128 || arp<6 || pagingPrio<6'})
+        # MPS priority indication
+        feature('CXC4012782')
+        self.x_set(F'{cucp},PriorityService=1', {'mpsPriorityForRwr': 'true', 'arp5qiPairList': [
+            {'arp': '0', 'profile5qi': '128'}, {'arp': '6', 'profile5qi': '1'}]}, create=True)
+        # DL L4S
+        feature('CXC4012710')
+        l4s_up, drb = F'{cuup},UeCC=1,L4sCfg=1', F'{cuup},UeCC=1,Drb=5QI6_L4S'
+        self.x_set(l4s_up, {'dlL4sHighThresh': '40', 'dlL4sLowThresh': '20', 'dlL4sMode': 'QUEUE_BASED'}, create=True)
+        self.x_set(drb, {}, create=True)
+        self.x_set(F'{drb},DrbUeCfg=Base', {'aqmCfgRef': F'{cuup},UeCC=1,AqmCfg=Default_other', 'dcDlCfgRef': F'{cuup},UeCC=1,DcDlCfg=Default',
+                                            'l4sCfgRef': l4s_up}, create=True)
+        for table in ['1', '2']: self.x_set(F'{cuup},CUUP5qiTable={table},CUUP5qi=6', {'drbRef': drb})
+        # UL L4S
+        feature('CXC4012749')
+        l4s_du = F'{du},UeCC=1,L4sCfg=1'
+        self.x_set(l4s_du, {'ulL4sHighThresh': '40', 'ulL4sLowThresh': '20', 'ulL4sMode': 'QUEUE_BASED'}, create=True)
+        for table in ['1', '2']: self.x_set(F'{du},DU5qiTable={table},DU5qi=6', {'l4sCfgRef': l4s_du})
+        # Uplink Configured Grant
+        feature('CXC4012596')
+
+        # SD_6001 UE group, UeBb / ConfiguredGrant / Prescheduling / DRX profiles
+        ldn = F'{cucp},UeGroupSelection=1,UeGroupSelectionProfile=SD_6001'
+        if not self.exists(ldn):
+            self.x_set(ldn, {'selectionCriteria': 'snssai==0x01001771', 'ueGroupId': '6', 'ueGroupPriority': '98'}, create=True)
+        self.x_set(ldn, {'ueGroupPriority': '98'})
+        uebb = F'{du},UeCC=1,UeBb=1,UeBbProfile=Default'
+        for cfg, groups in [('SD_6001', ['6']), ('VoNR', ['1'])]:
+            self.x_set(F'{uebb},UeBbProfileUeCfg={cfg}', {'ueGroupList': groups}, create=not self.exists(F'{uebb},UeBbProfileUeCfg={cfg}'))
+        self.x_set_all(r'NRCellDU=', 'NRCellDU', {'ueBbProfileRef': uebb})
+        cg = F'{du},UeCC=1,ConfiguredGrant=1,ConfiguredGrantUeCfg=SD_6001'
+        if not self.exists(cg):
+            self.x_set(cg, {'configuredGrantMode': 'SINGLE', 'configuredGrantDataSize': '0', 'configuredGrantPeriodicity': '10',
+                            'userLabel': 'UL_grant_SD_6001'}, create=True)
+        self.x_set(cg, {'configuredGrantMode': 'SINGLE'})
+        self.x_set(F'{uebb},UeBbProfileUeCfg=SD_6001', {'configuredGrantUeCfgRef': cg})
+        pre = F'{du},UeCC=1,Prescheduling=1,PreschedulingUeCfg=SD_6001'
+        # 24-Nov-2026 (Vinay Gupta): MOS value 0 = DISABLE in GNBDU PreschedulingMode (NO_OVERRIDE is the LTE/Lrat enum)
+        self.x_set(pre, {'preschedulingUeMode': 'DISABLE'}, create=not self.exists(pre))
+        self.x_set(F'{uebb},UeBbProfileUeCfg=SD_6001', {'preschedulingUeCfgRef': pre})
+        drx = F'{du},UeCC=1,DrxProfile=Default,DrxProfileUeCfg=SD_6001'
+        self.x_set(drx, {'drxEnabled': 'false', 'ueGroupList': ['6']}, create=not self.exists(drx))
+        self.x_set(F'{cucp},CarrierAggregation=1,CaCellProfile=Default,CaCellProfileUeCfg=VoNR', {'ueGroupList': ['1']})
+        return self.build_rpc_list(msg_prefix='n41para', group_order=self.RPC_ORDER)
 
     def parameter_settings(self):
         lines = [F"""
@@ -226,93 +424,7 @@ fi
 
 {'' if self.air_6648_6649 else '#### '}BOCS_RA1
 
-### BoCS 1.5  continuation 
-### configure energy performance-related cells , co-sector , inter-frequency , inter-Radio
-//NRRelations
-// epLoadMonitoringEnabled
-
-func Validate_intra_Inter
-    get ENEPER_Cell nRCellRef ^NRCellCU=
-    if $nr_of_mos > 0
-        set GNBCUCPFunction=1 resourceStatusReportF1Enabled true
-    fi
-endfunc
-
-func LoadMonitor_Enable
-    for $x in ENEPER_Cell
-        $TAR_REL = ldn($x) 
-        $NRCell = $TAR_REL -s ,NRCellRelation=.*
-        get $NRCell cellLocalId > $src_Cellid
-        get $TAR_REL nRCellRef > $EXTCell
-        get $EXTCell cellLocalId > $Ext_Cellid
-        if $src_Cellid  = 301 && $Ext_Cellid = 1
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 301 && $Ext_Cellid = 21
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 302 && $Ext_Cellid = 2
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 302 && $Ext_Cellid = 22
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 303 && $Ext_Cellid = 3
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 303 && $Ext_Cellid = 23
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 304 && $Ext_Cellid = 4
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 304 && $Ext_Cellid = 24
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 311 && $Ext_Cellid = 1
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 311 && $Ext_Cellid = 21
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 312 && $Ext_Cellid = 2
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 312 && $Ext_Cellid = 22
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 313 && $Ext_Cellid = 3
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 313 && $Ext_Cellid = 23
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 314 && $Ext_Cellid = 4
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 314 && $Ext_Cellid = 24
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 321 && $Ext_Cellid = 1
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 321 && $Ext_Cellid = 21
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 322 && $Ext_Cellid = 2
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 322 && $Ext_Cellid = 22
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 323 && $Ext_Cellid = 3
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 323 && $Ext_Cellid = 23
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 324 && $Ext_Cellid = 4
-            set $TAR_REL epLoadMonitoringEnabled true
-        else if $src_Cellid  = 324 && $Ext_Cellid = 24
-            set $TAR_REL epLoadMonitoringEnabled true
-        fi
-    done
-endfunc
-
-ma ENEPER_Cell
-ma ENEPER_Cell NRCellCU=A.*NRCellRelation= coverageIndicator !0
-for $mo in ENEPER_Cell
-    $ldn = ldn($mo) 
-    get $ldn  nRFreqRelationRef > $TestFreq
-    if $TestFreq ~ NRFreqRelation=5
-        mr ENEPER_Cell $ldn
-    fi
-done
-
-pr ENEPER_Cell
-if $nr_of_mos > 0
-    Validate_intra_Inter
-    LoadMonitor_Enable
-fi
-
+""" + self.mos_load_monitor() + F"""
 ###########################################
 ## Auto DST for BoCS 1.5
 ###########################################
@@ -462,15 +574,7 @@ if $NRCapBoost_Gen3 = Yes && $NRCapBoost_AIR = Yes && $NRCapBoost_CellCount = Ye
     NRCapConfiguration
 fi
 
-//24.Q4-v2 SRS Port Validation feature activation
-get FieldReplaceableUnit productData AIR.*64...*B41
-if $nr_of_mos != 0
-    scw RP2508:1
-fi
-{'' if self.air_6648_6649 else '#### '}scw RP2508:1
-
-set FmAlarmType=Radio.*Alert.* isNotified 0
-
+""" + self.mos_scw_fmalarm() + F"""
 //25.Q1-v3 - CB MU MIMO prototype enhancement feature into the 24.Q2 Post upgrade scripts
 get FieldReplaceableUnit productData AIR.*64...*B41
 if $nr_of_mos != 0
@@ -528,12 +632,7 @@ set GNBDUFunction=1,UeCC=1,L4sCfg=1 ulL4sMode 1
 set DU5qiTable=1,DU5qi=6 l4sCfgRef GNBDUFunction=1,UeCC=1,L4sCfg=1
 set DU5qiTable=2,DU5qi=6 l4sCfgRef GNBDUFunction=1,UeCC=1,L4sCfg=1
 
-####  Activation RCDS parameters, requires baseband restart
-get PowerSaving ranCompDeepSleepEnabled > $RCDS
-if $RCDS = true
-scw RC960:1
-fi
-
+""" + self.mos_rcds_scw() + F"""
 ## Uplink Configured Grant 
 set CXC4012596 FeatureState 1
 
@@ -623,6 +722,125 @@ set GNBCUCPFunction=1,CarrierAggregation=1,CaCellProfile=Default,CaCellProfileUe
 """]
 
         return lines
+
+    # 25-Nov-2026 | Requested by: Amit Kumar (UST) | Changed by: Vinay Gupta
+    # MOS commands that cannot be sent in XML (scw, FmAlarmType regex) and load monitoring that needs NR relations.
+    # Same text is used in the nr_09c MOS (BACKUP_SCRIPT) and, when the nr_09c XML is created, added at the end of
+    # the NR10 script (nr_10_Intra_CellRelation), which runs after all nodes / cells / relations are live.
+    # TO REVERT: set NR10_POST_MOS = False (nothing is added to NR10, MOS backup unchanged).
+    def mos_load_monitor(self) -> str:
+        return """### BoCS 1.5  continuation 
+### configure energy performance-related cells , co-sector , inter-frequency , inter-Radio
+//NRRelations
+// epLoadMonitoringEnabled
+
+func Validate_intra_Inter
+    get ENEPER_Cell nRCellRef ^NRCellCU=
+    if $nr_of_mos > 0
+        set GNBCUCPFunction=1 resourceStatusReportF1Enabled true
+    fi
+endfunc
+
+func LoadMonitor_Enable
+    for $x in ENEPER_Cell
+        $TAR_REL = ldn($x) 
+        $NRCell = $TAR_REL -s ,NRCellRelation=.*
+        get $NRCell cellLocalId > $src_Cellid
+        get $TAR_REL nRCellRef > $EXTCell
+        get $EXTCell cellLocalId > $Ext_Cellid
+        if $src_Cellid  = 301 && $Ext_Cellid = 1
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 301 && $Ext_Cellid = 21
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 302 && $Ext_Cellid = 2
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 302 && $Ext_Cellid = 22
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 303 && $Ext_Cellid = 3
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 303 && $Ext_Cellid = 23
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 304 && $Ext_Cellid = 4
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 304 && $Ext_Cellid = 24
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 311 && $Ext_Cellid = 1
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 311 && $Ext_Cellid = 21
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 312 && $Ext_Cellid = 2
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 312 && $Ext_Cellid = 22
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 313 && $Ext_Cellid = 3
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 313 && $Ext_Cellid = 23
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 314 && $Ext_Cellid = 4
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 314 && $Ext_Cellid = 24
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 321 && $Ext_Cellid = 1
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 321 && $Ext_Cellid = 21
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 322 && $Ext_Cellid = 2
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 322 && $Ext_Cellid = 22
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 323 && $Ext_Cellid = 3
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 323 && $Ext_Cellid = 23
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 324 && $Ext_Cellid = 4
+            set $TAR_REL epLoadMonitoringEnabled true
+        else if $src_Cellid  = 324 && $Ext_Cellid = 24
+            set $TAR_REL epLoadMonitoringEnabled true
+        fi
+    done
+endfunc
+
+ma ENEPER_Cell
+ma ENEPER_Cell NRCellCU=A.*NRCellRelation= coverageIndicator !0
+for $mo in ENEPER_Cell
+    $ldn = ldn($mo) 
+    get $ldn  nRFreqRelationRef > $TestFreq
+    if $TestFreq ~ NRFreqRelation=5
+        mr ENEPER_Cell $ldn
+    fi
+done
+
+pr ENEPER_Cell
+if $nr_of_mos > 0
+    Validate_intra_Inter
+    LoadMonitor_Enable
+fi
+"""
+
+    def mos_scw_fmalarm(self) -> str:
+        return F"""//24.Q4-v2 SRS Port Validation feature activation
+get FieldReplaceableUnit productData AIR.*64...*B41
+if $nr_of_mos != 0
+    scw RP2508:1
+fi
+{'' if self.air_6648_6649 else '#### '}scw RP2508:1
+
+set FmAlarmType=Radio.*Alert.* isNotified 0
+"""
+
+    def mos_rcds_scw(self) -> str:
+        return """####  Activation RCDS parameters, requires baseband restart
+get PowerSaving ranCompDeepSleepEnabled > $RCDS
+if $RCDS = true
+scw RC960:1
+fi
+"""
+
+    def nr10_post_relations(self) -> list:
+        """MOS lines added at the end of NR10 (node checks kept as in the MOS, so the node decides)."""
+        return [F"""
+####:----------------> nr_09c_N41_Para: commands not in XML (scw, FmAlarmType, load monitoring) <----------------:####
+"""] + global_amos_logic() + [self.mos_load_monitor(), self.mos_scw_fmalarm(), self.mos_rcds_scw()] + self.software_update()
 
     def software_update(self):
         lines = []

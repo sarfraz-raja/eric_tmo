@@ -35,3 +35,9 @@ tests/
 # Personal change log (not part of the tool)
 CHANGE_LOG.xlsx
 ~$*.xlsx
+
+
+docs/
+CLAUDE.md
+CLAUDE.local.md
+.claude*

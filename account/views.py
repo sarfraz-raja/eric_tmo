@@ -18,11 +18,18 @@ from django.views.decorators.csrf import csrf_exempt
 
 def check_superuser(user): return user.is_superuser
 
+
+# DB Update pages: superuser OR user in 'dbupdate' group. In Report list, non-superuser sees only his own jobs.
+def check_dbupdate(user): return user.is_superuser or user.groups.filter(name='dbupdate').exists()
+
 import requests
 
 
 @login_required(login_url='/login/')
-def home(request): return render(request, 'index.html', {})
+def home(request):
+    # 09-Dec-2026 home page analytics dashboard. TO REVERT: context {} karo
+    from .analytics import dashboard_context
+    return render(request, 'index.html', dashboard_context(request.user))
 
 
 def login(request):
@@ -50,10 +57,18 @@ def logout(request):
 
 
 @login_required(login_url='/login/')
-@user_passes_test(check_superuser, login_url='/')
+@user_passes_test(check_dbupdate, login_url='/')
 def dbupdate(request):
+    # superuser: all DB types; dbupdate-group user: only DB types of groups he belongs to (tmobile / vz)
+    allowed_apps = ['tmobile', 'vz']
+    if not request.user.is_superuser:
+        user_groups = set(request.user.groups.values_list('name', flat=True))
+        allowed_apps = [a for a in allowed_apps if a in user_groups]
     if request.method == 'POST':
         appname = request.POST.get('appname')
+        if appname not in allowed_apps:
+            messages.info(request, F'DB Type "{appname}" ka permission nahi hai.')
+            return HttpResponseRedirect('/dbupdate/')
         remark = request.POST.get('remark')
         user = User.objects.get(username=request.user.username)
         job = DBUpdate.objects.create(appname=appname, remark=remark, user=user)
@@ -80,13 +95,14 @@ def dbupdate(request):
         job.script = os.path.basename(log_file)
         job.save()
         return HttpResponseRedirect('/dbupdatelist/')
-    return render(request, 'dbupdate.html', {'appname': ['tmobile', 'vz']})
+    return render(request, 'dbupdate.html', {'appname': allowed_apps})
 
 
 @login_required(login_url='/login/')
-@user_passes_test(check_superuser, login_url='/')
+@user_passes_test(check_dbupdate, login_url='/')
 def dbupdatelist(request):
     jobs = DBUpdate.objects.all()
+    if not request.user.is_superuser: jobs = jobs.filter(user=request.user)
     jobs = get_paginated_list(request, jobs)
     return render(request, 'dbupdatelist.html', {'jobs': jobs})
 

@@ -10,7 +10,12 @@ class nr_10_Intra_CellRelation(tmo_xml_base):
 
         self.relative_path.insert(-2, 'NR_NR_Relations')
         self.nrnwmo = F'GNBCUCPFunction=1,NRNetwork={self.gnbdata.get("NRNetwork")}'
-        self.script_list += self.activity_check('Pre') + self.nr_freqrel_intera_site_relation() + self.activity_check('Post')
+        # 25-Nov-2026 | Requested by: Amit Kumar (UST) | Changed by: Vinay Gupta
+        # nr_09c / nr_09d commands that cannot be sent in XML (scw, FmAlarmType, load monitoring) are added at the
+        # end of this script, because NR10 runs after all nodes / cells / relations are live. Lines are added only
+        # when the nr_09c / nr_09d XML was created (see NR10_POST_MOS in those modules, set it False to revert).
+        post_mos = getattr(self.usid, 'nr10_post_mos', {}).get(self.node, [])
+        self.script_list += self.activity_check('Pre') + self.nr_freqrel_intera_site_relation() + post_mos + self.activity_check('Post')
 
     def nr_freqrel_intera_site_relation(self):
         lines = []
