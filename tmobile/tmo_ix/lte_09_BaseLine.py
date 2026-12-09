@@ -212,6 +212,7 @@ set ENodeBFunction=1$ endcS1OverlapMode true
 set SystemFunctions=1,Fm=1$ heartbeatInterval 100
 set SystemFunctions=1,SwM=1$ fallbackTimer 1800
 set NodeSupport=1,TimeSettings=1$ gpsToUtcLeapSeconds 0
+set ENodeBFunction=1,Paging=1$ defaultpagingcycle 64
 
 ####:----> PlmnInfo <----:####
 pr ENodeBFunction=1,PlmnInfo=1$

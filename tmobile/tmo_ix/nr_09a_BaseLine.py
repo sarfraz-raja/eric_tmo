@@ -2717,6 +2717,779 @@ if $EoSA_VALID_CELL_FOUND > 0
 fi
 
                 """]
+        # SW TMO_25_Q3
+        if self.usid.client.software.swname[:9] > 'TMO_26_Q2':
+            lines += ["""
+####################################################################################################################################################
+## RACH Backoff SC to MOM Migration (RandomAccessProfile)
+####################################################################################################################################################
+
+get FieldReplaceableUnit productData RAN.*Processor.*6672
+if $nr_of_mos != 0
+##Gen4 case
+	$RP6672_Present_RACHbackoff = 1
+else
+##small cell case
+	$RP6672_Present_RACHbackoff = 0
+fi
+
+##call function to check if profiles existed, if not, create them
+##feature activation
+if $GenCheck = Gen3or4
+	RACHBackoffProfile
+	get CXC4012939 featureState
+	set CXC4012939 featureState 1
+fi
+
+#profile settings, only Default$ profile is going to be referenced by NRCellDU
+if $A_Cell_Present = 1 && $IJK_Cell_Present = 1 && $GenCheck = Gen3or4 && $RP6672_Present_RACHbackoff = 1 && $QSH_Cell_Present = 0
+	##Gen4 case, need to create separate profile for TDD and FDD
+	
+	crn GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_FDD
+	backoffIndicationRar 1
+	boostCfra 50
+	maxNoOfPreambles 90
+	powerRampingStep 2
+	powerRampingStepHighPriority 3
+	prioritizationForAccessId 0
+	rarProtectionLevel 92
+	scalingFactorBi 2
+	userLabel
+	end
+	
+	crn GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_FDD_dynamic_balanced
+	backoffIndicationRar 1
+	boostCfra 50
+	maxNoOfPreambles 110
+	powerRampingStep 1
+	powerRampingStepHighPriority 3
+	prioritizationForAccessId 1
+	rarProtectionLevel 76
+	scalingFactorBi 2
+	userLabel
+	end
+
+	crn GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_TDD
+	backoffIndicationRar 1
+	boostCfra 50
+	maxNoOfPreambles 90
+	powerRampingStep 2
+	powerRampingStepHighPriority 3
+	prioritizationForAccessId 0
+	rarProtectionLevel 76
+	scalingFactorBi 2
+	userLabel
+	end
+	
+	crn GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_TDD_dynamic_balanced
+	backoffIndicationRar 1
+	boostCfra 50
+	maxNoOfPreambles 110
+	powerRampingStep 1
+	powerRampingStepHighPriority 3
+	prioritizationForAccessId 1
+	rarProtectionLevel 76
+	scalingFactorBi 2
+	userLabel
+	end
+	
+	set NRCellDU=A randomAccessProfileRef GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_TDD
+	set NRCellDU=[IJK] randomAccessProfileRef GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_FDD
+	get GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_.DD$
+	hget NRCellDU randomAccessProfileRef
+	
+else if $A_Cell_Present = 1 && $IJK_Cell_Present = 1 && $GenCheck = Gen3or4 && $RP6672_Present_RACHbackoff = 0 && $QSH_Cell_Present = 0
+	### Gen3 case, need to create separate profile for TDD and FDD
+	crn GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_FDD
+	backoffIndicationRar 1
+	boostCfra 50
+	maxNoOfPreambles 90
+	powerRampingStep 2
+	powerRampingStepHighPriority 3
+	prioritizationForAccessId 0
+	rarProtectionLevel 92
+	scalingFactorBi 2
+	userLabel
+	end
+	
+	crn GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_FDD_dynamic_balanced
+	backoffIndicationRar 1
+	boostCfra 50
+	maxNoOfPreambles 110
+	powerRampingStep 1
+	powerRampingStepHighPriority 3
+	prioritizationForAccessId 1
+	rarProtectionLevel 76
+	scalingFactorBi 2
+	userLabel
+	end
+
+	crn GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_TDD
+	backoffIndicationRar 1
+	boostCfra 50
+	maxNoOfPreambles 90
+	powerRampingStep 2
+	powerRampingStepHighPriority 3
+	prioritizationForAccessId 0
+	rarProtectionLevel 76
+	scalingFactorBi 2
+	userLabel
+	end
+	
+	crn GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_TDD_dynamic_balanced
+	backoffIndicationRar 1
+	boostCfra 50
+	maxNoOfPreambles 110
+	powerRampingStep 1
+	powerRampingStepHighPriority 3
+	prioritizationForAccessId 1
+	rarProtectionLevel 76
+	scalingFactorBi 2
+	userLabel
+	end
+	
+	set NRCellDU=A randomAccessProfileRef GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_TDD
+	set NRCellDU=[IJK] randomAccessProfileRef GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_FDD
+	get GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default_.DD$
+	hget NRCellDU randomAccessProfileRef
+	
+else if $A_Cell_Present = 1 && $IJK_Cell_Present = 0 && $GenCheck = Gen3or4 && $QSH_Cell_Present = 0
+	### TDD setting
+	lset GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default$ boostCfra 50
+	lset GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default$ maxNoOfPreambles 90
+	lset GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default$ rarProtectionLevel 76
+	lset GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default$ backoffIndicationRar 1
+	get GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default$
+	set NRCellDU= randomAccessProfileRef GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default
+	hget NRCellDU randomAccessProfileRef
+	
+else if $A_Cell_Present = 0 && $IJK_Cell_Present = 1 && $GenCheck = Gen3or4 && $QSH_Cell_Present = 0
+	### FDD setting
+	lset GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default$ boostCfra 50
+	lset GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default$ maxNoOfPreambles 90
+	lset GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default$ rarProtectionLevel 92
+	lset GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default$ backoffIndicationRar 1
+	get GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default$
+	set NRCellDU= randomAccessProfileRef GNBDUFunction=1,AdmissionControl=1,RandomAccessProfile=Default
+	hget NRCellDU randomAccessProfileRef
+	
+fi
+
+####################################################################################################################################################
+## RRC Inactive Scrambling ID WA (IB44714) + NR Paging Coverage Enhancement - Prototype
+####################################################################################################################################################
+if $GenCheck = Gen3or4
+   scw RP3566:2
+   scw RP3567:2
+   scw RP3568:1
+fi
+
+####################################################################################################################################################
+## Automated PM Observability Assurance
+####################################################################################################################################################
+if $GenCheck = Gen3or4
+	AutoObserAssurance
+fi
+
+//##################################################################################################################
+//# NR BSW Configuration that DOES NOT require cells to be in LOCKED state
+//##################################################################################################################
+
+####################################################################################################################################################
+## Service Adaptive Admission and Preemption
+####################################################################################################################################################
+
+#---------------------------------------------------------------------------------------------------------------------------------------------------
+# Check features pre-requisites required to feature Service Adaptive Admission and Preemption configuration.
+# All features below needs to be ACTIVATED as pre-requisite.
+#---------------------------------------------------------------------------------------------------------------------------------------------------
+func ServAdapt_pre_check
+
+$ServAdapt_preCheck_Pass = yes
+
+### Service Adaptive Admission and Preemption
+get FeatureState=CXC4012765 featureState$ 1
+if $nr_of_mos = 0
+   $ServAdapt_preCheck_Pass = no
+   return
+fi
+
+### NR Service Admission Control
+get FeatureState=CXC4012764 featureState$ 1
+if $nr_of_mos = 0
+   $ServAdapt_preCheck_Pass = no
+   return
+fi
+
+### NR QoS-Aware Uplink Throughput Observability
+get FeatureState=CXC4012728 featureState$ 1
+if $nr_of_mos = 0
+   $ServAdapt_preCheck_Pass = no
+   return
+fi
+
+### Nr Enhanced Slicing Observability
+get FeatureState=CXC4012731 featureState$ 1
+if $nr_of_mos = 0
+   $ServAdapt_preCheck_Pass = no
+   return
+fi
+
+### Streaming of PM Events
+get FeatureState=CXC4012325 featureState$ 1
+if $nr_of_mos = 0
+   $ServAdapt_preCheck_Pass = no
+   return
+fi
+
+#---------------------------------------------------------------------------------------------------------------------------------------------------
+# Check profiles required to feature Service Adaptive Admission and Preemption configuration.
+#---------------------------------------------------------------------------------------------------------------------------------------------------
+
+pr GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA$
+if $nr_of_mos = 0
+  $ServAdapt_preCheck_Pass = no
+  return
+fi
+
+pr GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA,FlowLimit=MMBB_WPS$
+if $nr_of_mos = 0
+  $ServAdapt_preCheck_Pass = no
+  return
+fi
+
+pr GNBDUFunction=1,TrafficDefinitions=1,TrafficDefinition=WPS$
+if $nr_of_mos = 0
+  $ServAdapt_preCheck_Pass = no
+  return
+fi
+
+endfunc
+
+#---------------------------------------------------------------------------------------------------------------------------------------------------
+# Activating CXC4012765 (feature Service Adaptive Admission and Preemption) and creating the PerformanceIndication profile
+#---------------------------------------------------------------------------------------------------------------------------------------------------
+
+func Feature_ServAdapt_config
+
+scw RP3483:400
+scw RP3485:70
+
+#---------------------------------------------------------------------------------------------------------------------------------------------------
+# FlowLimit mo preemptionEnabled needs to be TRUE to be possible to set periodicPreemptionEnabled as TRUE.
+#---------------------------------------------------------------------------------------------------------------------------------------------------
+
+get GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA,FlowLimit=MMBB_WPS preemptionEnabled true
+if $nr_of_mos = 0
+  set GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA,FlowLimit=MMBB_WPS preemptionEnabled true
+fi
+
+#---------------------------------------------------------------------------------------------------------------------------------------------------
+# Create PerformanceIndication MO with the relevant values of parameters.
+#---------------------------------------------------------------------------------------------------------------------------------------------------
+
+pr GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA,FlowLimit=MMBB_WPS,PerformanceIndication=5QI_128$
+if $nr_of_mos > 0
+   set GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA,FlowLimit=MMBB_WPS,PerformanceIndication=5QI_128 performanceIndication5qiList 128
+   set GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA,FlowLimit=MMBB_WPS,PerformanceIndication=5QI_128 periodicPreemptionEnabled true
+   set GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA,FlowLimit=MMBB_WPS,PerformanceIndication=5QI_128 dlThroughputThresh 1000
+   set GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA,FlowLimit=MMBB_WPS,PerformanceIndication=5QI_128 ulThroughputThresh
+   set GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA,FlowLimit=MMBB_WPS,PerformanceIndication=5QI_128 dlDelayThresh
+   set GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA,FlowLimit=MMBB_WPS,PerformanceIndication=5QI_128 ulDelayThresh
+else if $nr_of_mos = 0
+   crn GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA,FlowLimit=MMBB_WPS,PerformanceIndication=5QI_128
+   performanceIndication5qiList 128
+   periodicPreemptionEnabled true
+   dlThroughputThresh 1000
+   ulThroughputThresh
+   dlDelayThresh
+   ulDelayThresh
+   end
+fi
+
+pr GNBDUFunction=1,TrafficDefinitions=1,TrafficDefinition=WPS,TrafficSet=SA$
+if $nr_of_mos > 0
+   set GNBDUFunction=1,TrafficDefinitions=1,TrafficDefinition=WPS,TrafficSet=SA$ sessionLimitRef GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA
+   set GNBDUFunction=1,TrafficDefinitions=1,TrafficDefinition=WPS,TrafficSet=Default$ sessionLimitRef GNBDUFunction=1,ContentionControl=1,SessionLimit=Default
+else if $nr_of_mos = 0
+   crn GNBDUFunction=1,TrafficDefinitions=1,TrafficDefinition=WPS,TrafficSet=SA
+   sessionLimitRef GNBDUFunction=1,ContentionControl=1,SessionLimit=WPS_SA
+   end
+   set GNBDUFunction=1,TrafficDefinitions=1,TrafficDefinition=WPS,TrafficSet=Default$ sessionLimitRef GNBDUFunction=1,ContentionControl=1,SessionLimit=Default
+fi
+
+pr GNBDUFunction=1,TrafficDefinitions=1,TrafficDefinition=WPS,TrafficSet=SA,TrafficSetMember=SA$
+if $nr_of_mos > 0
+   set GNBDUFunction=1,TrafficDefinitions=1,TrafficDefinition=WPS,TrafficSet=SA,TrafficSetMember=SA$ sNSSAIList sd=16777215,sst=1;sd=7000,sst=1;sd=7001,sst=1
+else if $nr_of_mos = 0
+   crn GNBDUFunction=1,TrafficDefinitions=1,TrafficDefinition=WPS,TrafficSet=SA,TrafficSetMember=SA
+   sNSSAIList sd=16777215,sst=1;sd=7000,sst=1;sd=7001,sst=1
+   end
+fi
+
+endfunc
+
+if $GenCheck = Gen3or4 && $QSH_Cell_Present = 0
+  ServAdapt_pre_check
+fi
+
+if $ServAdapt_preCheck_Pass = yes
+  Feature_ServAdapt_config
+fi
+
+####################################################################################################################################################
+## Advanced Priority-Based Admission Control based on gNB and Capacity Module load
+####################################################################################################################################################
+
+func APBAC_PreCheck
+   $APBAC_prereq_met = 1
+   get SystemFunctions=1,Lm=1,FeatureState=CXC4012872 featureState$ 1
+   if $nr_of_mos = 0
+      $APBAC_prereq_met = 0
+      return
+   fi
+   get SystemFunctions=1,Lm=1,FeatureState=CXC4012593 featureState$ 1
+   if $nr_of_mos = 0
+      $APBAC_prereq_met = 0
+      return
+   fi
+
+   $APBAC_is_trimode = 0
+   $APBAC_is_tdd_only = 0
+   $APBAC_is_fdd_only = 0
+   if $QSH_Cell_Present = 1
+      return
+   fi
+   if $A_Cell_Present = 1 && $IJK_Cell_Present = 1
+      $APBAC_is_trimode = 1
+   fi
+   if $A_Cell_Present = 1 && $IJK_Cell_Present = 0
+      $APBAC_is_tdd_only = 1
+   fi
+   if $A_Cell_Present = 0 && $IJK_Cell_Present = 1
+      $APBAC_is_fdd_only = 1
+   fi
+endfunc
+
+func APBAC_ProfileCheck_Trimode
+   $APBAC_profiles_ok = 1
+   # Check TDD profile exists
+   pr GNBCUCPFunction=1,AdmissionControl=1,AdmissionLimit=TDD
+   if $nr_of_mos = 0
+      $APBAC_profiles_ok = 0
+      return
+   fi
+   # Check FDD profile exists
+   pr GNBCUCPFunction=1,AdmissionControl=1,AdmissionLimit=FDD$
+   if $nr_of_mos = 0
+      $APBAC_profiles_ok = 0
+      return
+   fi
+   # Check A-cells ref TDD
+   get GNBCUCPFunction=1,NRCellCU=[A] admissionLimitRef !AdmissionLimit=TDD
+   if $nr_of_mos > 0
+      $APBAC_profiles_ok = 0
+      return
+   fi
+   # Check IJK-cells ref FDD
+   get GNBCUCPFunction=1,NRCellCU=[IJK] admissionLimitRef !AdmissionLimit=FDD$
+   if $nr_of_mos > 0
+      $APBAC_profiles_ok = 0
+      return
+   fi
+endfunc
+
+func APBAC_ProfileCheck_SingleMode
+   $APBAC_profiles_ok = 1
+   # Check Default profile exists
+   pr GNBCUCPFunction=1,AdmissionControl=1,AdmissionLimit=Default$
+   if $nr_of_mos = 0
+      $APBAC_profiles_ok = 0
+      return
+   fi
+endfunc
+
+func APBAC_ProfileCheck
+   if $APBAC_is_trimode = 1
+      APBAC_ProfileCheck_Trimode
+   fi
+   if $APBAC_is_tdd_only = 1
+      APBAC_ProfileCheck_SingleMode
+   fi
+   if $APBAC_is_fdd_only = 1
+      APBAC_ProfileCheck_SingleMode
+   fi
+endfunc
+
+func APBAC_Configure_Trimode
+   set GNBCUCPFunction=1,AdmissionControl=1 connUeCapPerGNodeBMax 95
+   set GNBCUCPFunction=1,AdmissionControl=1 connUeCapPerCmMax 70
+   set GNBCUCPFunction=1,AdmissionControl=1,AdmissionLimit=TDD connUeCapMax 50
+   set GNBCUCPFunction=1,AdmissionControl=1,AdmissionLimit=FDD$ connUeCapMax 34
+   set GNBCUCPFunction=1,AdmissionControl=1,AdmissionLimit=TDD maxConnectedUe -1
+   set GNBCUCPFunction=1,AdmissionControl=1,AdmissionLimit=FDD$ maxConnectedUe -1
+endfunc
+
+func APBAC_Configure_TDD_Only
+   set GNBCUCPFunction=1,AdmissionControl=1 connUeCapPerGNodeBMax 85
+   set GNBCUCPFunction=1,AdmissionControl=1 connUeCapPerCmMax 90
+   set GNBCUCPFunction=1,AdmissionControl=1,AdmissionLimit= connUeCapMax 50
+   set GNBCUCPFunction=1,AdmissionControl=1,AdmissionLimit= maxConnectedUe -1
+endfunc
+
+func APBAC_Configure_FDD_Only
+   set GNBCUCPFunction=1,AdmissionControl=1 connUeCapPerGNodeBMax 85
+   set GNBCUCPFunction=1,AdmissionControl=1 connUeCapPerCmMax 90
+   set GNBCUCPFunction=1,AdmissionControl=1,AdmissionLimit= connUeCapMax 34
+   set GNBCUCPFunction=1,AdmissionControl=1,AdmissionLimit= maxConnectedUe -1
+endfunc
+
+func APBAC_Deploy
+   if $GenCheck != Gen3or4
+      return
+   fi
+   if $APBAC_prereq_met = 0
+      return
+   fi
+   if $APBAC_profiles_ok = 0
+      return
+   fi
+   if $APBAC_is_trimode = 1
+      APBAC_Configure_Trimode
+   fi
+   if $APBAC_is_tdd_only = 1
+      APBAC_Configure_TDD_Only
+   fi
+   if $APBAC_is_fdd_only = 1
+      APBAC_Configure_FDD_Only
+   fi
+endfunc
+
+APBAC_PreCheck
+APBAC_ProfileCheck
+APBAC_Deploy
+
+####################################################################################################################################################
+## RRC Inactive-inter GNB RRC Resume with I-RNTI (26Q1 Rollover)
+####################################################################################################################################################
+if $GenCheck = Gen3or4 && $QSH_Cell_Present = 0
+ set FeatureState=CXC4012550 featurestate 1
+ set GNBCUCPFunction=1 rrcResumeSupportType 1
+ set NRCellDU= useFullResumeIDEnabled true
+fi
+
+####################################################################################################################################################
+## InactivityProfileUeCfg HSI Timer Update
+####################################################################################################################################################
+pr InactivityProfileUeCfg=HSI$
+if $nr_of_mos > 0
+  set InactivityProfileUeCfg=HSI$ tInactivityTimer 10
+fi
+
+            
+            """]
+            if self.df_gnb_cell.loc[self.df_gnb_cell.postcell.str.startswith(('K', 'J', 'I'))].shape[0] > 0:
+                lines += ["""
+####################################################################################################################################################
+## Scell Waveform Switching for ULCA T+F
+####################################################################################################################################################
+func SCellWF_PrereqCheck
+    $SCellWF_Prereq_Pass = yes
+    ## CXC4012690 (NR Uplink Carrier Aggregation) must be present
+    get FeatureState=CXC4012690 featureState$ 1
+    if $nr_of_mos = 0
+       $SCellWF_Prereq_Pass = no
+       return
+    fi
+    
+    ## CXC4012373 (DFTS-OFDM Waveform in Uplink) must be present
+    get FeatureState=CXC4012373 featureState$ 1
+    if $nr_of_mos = 0
+       $SCellWF_Prereq_Pass = no
+       return
+    fi
+endfunc
+
+func SCellWF_Activate
+    ## Build group of FDD [IJK] cells with dftSOfdmMsg3Enabled = true
+    mr SCellWF_Target
+    hget GNBDUFunction=1,NRCellDU=[IJK] dftSOfdmMsg3Enabled ^true$
+    ma SCellWF_Target hget_group
+    ## Remove any that do NOT have dftSOfdmPuschEnabled = true
+    mr SCellWF_Target NRCellDU= dftSOfdmPuschEnabled ^false$
+    ## Apply caSCellUlWfSwitchFr1Mode = 2 (FOLLOW_SPCELL_WF)
+    pr SCellWF_Target
+    if $nr_of_mos != 0
+       set SCellWF_Target caSCellUlWfSwitchFr1Mode 2
+    fi
+endfunc
+
+SCellWF_PrereqCheck
+if $GenCheck = Gen3or4 && $QSH_Cell_Present = 0 && $IJK_Cell_Present = 1 && $SCellWF_Prereq_Pass = yes
+   SCellWF_Activate
+fi
+
+####################################################################################################################################################
+## Flexible PDCCH Monitoring (SSSG) (rollover from 25.Q1)
+####################################################################################################################################################
+
+func Cell_BW
+    ma nrcelldu nrcelldu=
+    for $mo in nrcelldu
+        $NRCell_Name = ldn($mo)
+        mr NRSectorCarrier_temp
+        ma NRSectorCarrier_temp nrsector reserv $NRCell_Name
+        get NRSectorCarrier_temp bSChannelBwDL > $Cell_BW[$NRCell_Name]
+    done
+endfunc
+
+func SSG_Precheck
+    $SSG_Precheck_Pass = no
+    # Check if SssgSwitch=1 already exists
+    pr GNBDUFunction=1,SssgSwitch=1$
+    if $nr_of_mos != 0
+       return
+    fi
+    # Check FDD cells with BW >= 10 MHz
+    $ssg_eligible = 0
+    for $i in $Cell_BW
+      if $i ~ NRCellDU=[JKI] && $Cell_BW[$i] >= 10
+        $ssg_eligible = $ssg_eligible + 1
+      fi
+    done
+    if $ssg_eligible = 0
+       return
+    fi
+    # Check UeGroupSelectionProfile with ueGroupId=1 (VoNR)
+    $SSG_VoNR_Group = 0
+    get GNBCUCPFunction=1,UeGroupSelection=1,UeGroupSelectionProfile= ueGroupId ^1$
+    if $nr_of_mos > 0
+    $SSG_VoNR_Group = 1
+    fi
+    # Check UeServiceGroupDefinition with ueServiceGroupId=7 (RedCap)
+    $SSG_RedCap_Group = 0
+    get GNBCUCPFunction=1,UeGroupSelection=1,UeServiceGroupDefinition= ueServiceGroupId ^7$
+    if $nr_of_mos > 0
+    $SSG_RedCap_Group = 1
+    fi
+    # VoNR and RedCap groups must exist
+    if $SSG_VoNR_Group = 0
+       return
+    fi
+    if $SSG_RedCap_Group = 0
+       return
+    fi
+    $SSG_Precheck_Pass = yes
+endfunc
+
+#-------------------------------------------------------------------------------------------------------------------
+# SSG Configuration
+#-------------------------------------------------------------------------------------------------------------------
+
+func SSG_Config
+    cr1x GNBDUFunction=1,SssgSwitch=1
+    cr1x GNBDUFunction=1,SssgSwitch=1,SssgSwitchUeCfg=Base
+    cr1x GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=Base
+    set1x GNBDUFunction=1,SssgSwitch=1,SssgSwitchUeCfg=Base sssgSwitchPwrOptRef GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=Base
+    commit
+    
+    cr1x GNBDUFunction=1,SssgSwitch=1,SssgSwitchUeCfg=VoNR
+    set1x GNBDUFunction=1,SssgSwitch=1,SssgSwitchUeCfg=VoNR ueGroupList 1
+    cr1x GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=VoNR
+    set1x GNBDUFunction=1,SssgSwitch=1,SssgSwitchUeCfg=VoNR sssgSwitchPwrOptRef GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=VoNR
+    commit
+    
+    cr1x GNBDUFunction=1,SssgSwitch=1,SssgSwitchUeCfg=RedCapUE
+    set1x GNBDUFunction=1,SssgSwitch=1,SssgSwitchUeCfg=RedCapUE ueConfGroupList 7
+    cr1x GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=RedCapUE
+    set1x GNBDUFunction=1,SssgSwitch=1,SssgSwitchUeCfg=RedCapUE sssgSwitchPwrOptRef GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=RedCapUE
+    commit
+    
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=Base downDlThreshold 0
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=Base downUlThreshold 0
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=Base lowDlActivityTimer 5000
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=Base lowUlActivityTimer 5000
+    
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=RedCapUE downDlThreshold 10
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=RedCapUE downUlThreshold 10
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=RedCapUE lowDlActivityTimer 200
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=RedCapUE lowUlActivityTimer 200
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=RedCapUE upDlThreshold 100
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=RedCapUE upUlThreshold 100
+    
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=VoNR downDlThreshold 0
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=VoNR downUlThreshold 0
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=VoNR lowDlActivityTimer 5000
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=VoNR lowUlActivityTimer 5000
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=VoNR upDlThreshold 1
+    set GNBDUFunction=1,SssgSwitch=1,SssgSwitchPwrOpt=VoNR upUlThreshold 1
+    
+    # Feature activation and sssgSwitchRef
+    set FeatureState=CXC4012775 featureState 1
+    
+    for $i in $Cell_BW
+      if $i ~ NRCellDU=[JKI] && $Cell_BW[$i] >= 10
+        set $i sssgSwitchRef GNBDUFunction=1,SssgSwitch=1
+      fi
+    done
+endfunc
+
+Cell_BW
+SSG_Precheck
+
+if $GenCheck = Gen3or4 && $IJK_Cell_Present = 1 && $QSH_Cell_Present = 0 && $SSG_Precheck_Pass = yes
+   SSG_Config
+fi
+
+####################################################################################################################################################
+## SSB Power Boost Prototype Workaround
+####################################################################################################################################################
+# Check feature active
+$SsbBoost_FeatureActive = 0
+get FeatureState=CXC4012500 featureState$ 1
+if $nr_of_mos > 0
+    $SsbBoost_FeatureActive = 1
+fi
+
+# Check if any JK cell has ssbPowerBoost != 0
+mr SsbBoost_JKCells
+ma SsbBoost_JKCells GNBDUFunction=1,NRCellDU=[JK]
+mr SsbBoost_JKCells GNBDUFunction=1,NRCellDU=[JK] ^ssbPowerBoost$ 0
+pr SsbBoost_JKCells
+$SsbBoost_JK_Qualifying = $nr_of_mos
+
+if $SsbBoost_FeatureActive = 1 && $SsbBoost_JK_Qualifying > 0
+    mr SSB_UnlockedNRSectorCarrier
+    ma SSB_UnlockedNRSectorCarrier NRSectorCarrier= administrativeState 1
+    bl SSB_UnlockedNRSectorCarrier
+    wait 10
+    scw RP3046:1
+    deb SSB_UnlockedNRSectorCarrier
+    mr SSB_UnlockedNRSectorCarrier
+fi
+                """]
+            if self.df_gnb_cell.loc[self.df_gnb_cell.postcell.str.startswith('A')].shape[0] > 0:
+                lines += ["""
+####################################################################################################################################################
+## UL FPM
+####################################################################################################################################################
+func UlFpmPreCheck
+    $UlFpm_UlSuMimo_Active = 0
+    get FeatureState=CXC4012493 featureState$ 1
+    if $nr_of_mos > 0
+       $UlFpm_UlSuMimo_Active = 1
+    fi
+    
+    if $UlFpm_UlSuMimo_Active = 0
+       return
+    fi
+    $UlFpm_PreReq_Pass = 1
+endfunc
+
+func UlFpmConfig
+    if $A_Cell_Present = 1
+       set FeatureState=CXC4012937 featureState 1
+       set GNBDUFunction=1,NRCellDU=[A] ulFpmFr1Enabled true
+    fi
+endfunc
+
+$UlFpm_PreReq_Pass = 0
+if $GenCheck = Gen3or4 && $QSH_Cell_Present = 0
+   UlFpmPreCheck
+fi
+
+if $UlFpm_PreReq_Pass = 1
+   UlFpmConfig
+fi
+
+####################################################################################################################################################
+## NR SRS Capacity Boost Mid-Band (Periodic SRS Interference Improvement)
+####################################################################################################################################################
+
+func NRCapBoost_MarkAIR64
+    mr NRCapBoost_TR_Temp
+    ma NRCapBoost_TR_Temp $1
+    $split_separator = ,
+    for $tr in NRCapBoost_TR_Temp
+       $NRCapBoost_TrLdn = ldn($tr)
+       $NRCapBoost_Parts = split($NRCapBoost_TrLdn)
+       $NRCapBoost_FruLdn = $NRCapBoost_Parts[2]
+       hget $NRCapBoost_FruLdn productData@productName '|6449|6419|'
+       if $nr_of_mos > 0
+          ma NRCapBoost_AIR64_Cells $NRCapBoost_CellCur
+       fi
+    done
+    unset $split_separator
+endfunc
+
+func NRCapBoost_CheckAIR64
+    mr NRCapBoost_AIR64_Cells
+    mr NRCapBoost_CheckAll
+    ma NRCapBoost_CheckAll GNBDUFunction=1,NRCellDU=[A]
+    for $mo in NRCapBoost_CheckAll
+       $NRCapBoost_CellCur = ldn($mo)
+       lk $mo
+       hget lk_group ^transceiverid$
+       $NRCapBoost_TrCount = $nr_of_mos
+       if $NRCapBoost_TrCount > 0
+          NRCapBoost_MarkAIR64 hget_group
+       fi
+    done
+    pr NRCapBoost_AIR64_Cells
+    $NRCapBoost_AIR64_Count = $nr_of_mos
+endfunc
+
+func NRCapBoost_FilterEligible
+    mr NRCapBoost_Eligible
+    hget NRCapBoost_AIR64_Cells advancedDlSuMimoEnabled|tddSpecialSlotPattern|tddUlDlPattern true !2 !2
+    $NRCapBoost_EligHits = $nr_of_mos
+    if $NRCapBoost_EligHits > 0
+       ma NRCapBoost_Eligible hget_group
+    fi
+    pr NRCapBoost_Eligible
+    $NRCapBoost_EligCount = $nr_of_mos
+endfunc
+
+func NRCapConfiguration
+    mr NRCapBoost_TargetCells
+    ma NRCapBoost_TargetCells NRCapBoost_Eligible
+    set NRCapBoost_TargetCells srsHoppingBandwidth 0
+    hget NRCapBoost_TargetCells advancedDlSuMimoEnabled|srsHoppingBandwidth|tddSpecialSlotPattern|tddUlDlPattern true 0 !2 !2
+    $NRCapBoost_FinalHits = $nr_of_mos
+    mr NRCapBoost_EligibleCells
+    if $NRCapBoost_FinalHits > 0
+       ma NRCapBoost_EligibleCells hget_group
+       set FeatureState=CXC4012790 featureState 1
+       set1 NRCapBoost_EligibleCells srsCapacityBoostEnabled true
+    fi
+endfunc
+
+$NRCapBoost_AIR64_Count = 0
+$NRCapBoost_EligCount = 0
+$NRCapBoost_SuMimoCount = 0
+$NRCapBoost_PreLicense1 = 0
+$SRS_PreCheck1 = 0
+
+get FeatureState=CXC4012510 featureState$ 1
+if $nr_of_mos > 0
+    $NRCapBoost_PreLicense1 = 1
+fi
+if $GenCheck = Gen3or4 && $A_Cell_Present = 1 && $NRCapBoost_PreLicense1 = 1
+    $SRS_PreCheck1 = 1
+fi
+if $SRS_PreCheck1 = 1
+    NRCapBoost_CheckAIR64
+fi
+if $SRS_PreCheck1 = 1 && $NRCapBoost_AIR64_Count > 0
+    NRCapBoost_FilterEligible
+    get GNBDUFunction=1,NRCellDU=[A] advancedDlSuMimoEnabled$ true
+    $NRCapBoost_SuMimoCount = $nr_of_mos
+fi
+if $SRS_PreCheck1 = 1 && $NRCapBoost_EligCount > 0 && $NRCapBoost_SuMimoCount <= 6
+    set1 GNBDUFunction=1,NRCellDU=[A] srsCapacityBoostEnabled false
+    NRCapConfiguration
+fi
+                """]
 
         return lines
 
