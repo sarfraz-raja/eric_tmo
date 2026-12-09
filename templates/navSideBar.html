@@ -86,6 +86,25 @@
     .mx-side .mx-who{display:flex;flex-direction:column;min-width:0;line-height:1.25}
     .mx-side .mx-who b{color:#fff;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .mx-side .mx-who small{color:#8ea8c6;font-size:11px}
+    /* sidebar menu scroll: patla dark scrollbar (browser ka grey scrollbar nahi) */
+    #layoutSidenav_nav .mx-side .sb-sidenav-menu{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+    #layoutSidenav_nav .mx-side .sb-sidenav-menu::-webkit-scrollbar{width:6px}
+    #layoutSidenav_nav .mx-side .sb-sidenav-menu::-webkit-scrollbar-track{background:transparent}
+    #layoutSidenav_nav .mx-side .sb-sidenav-menu::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);border-radius:6px}
+    #layoutSidenav_nav .mx-side .sb-sidenav-menu::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.35)}
+    #layoutSidenav_nav .mx-side .sb-sidenav-menu::-webkit-scrollbar-button{display:none;height:0}
+    #layoutSidenav_nav .mx-side .mx-foot{flex:0 0 auto}
+    /* kam height wali screen / zoom: menu compact taaki saare links dikhein */
+    @media (max-height:820px){
+        .mx-side .mx-head{padding:10px 12px 4px}
+        .mx-side a.mx-link{padding:7px 12px}
+        .mx-side .mx-foot{padding:9px 16px}
+    }
+    @media (max-height:680px){
+        .mx-side .mx-head{padding:7px 12px 3px;font-size:10px}
+        .mx-side a.mx-link{padding:5px 12px;font-size:13px}
+        .mx-side .mx-foot{display:none}
+    }
     /* collapse (desktop): sidebar chhupne ki jagah sirf icons wali patli patti */
     @media (min-width:992px){
         #layoutSidenav #layoutSidenav_nav{transition:width .15s ease-in-out,transform .15s ease-in-out}
