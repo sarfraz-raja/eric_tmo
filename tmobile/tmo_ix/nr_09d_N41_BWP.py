@@ -16,6 +16,10 @@ class nr_09d_N41_BWP(tmo_xml_mos_model, tmo_xml_base):
     # TO REVERT: remove KEEP_REF line below and 'UeCA' (group='UeCA' -> 'UeGroup' in xml_bwp_settings).
     KEEP_REF = tmo_xml_mos_model.KEEP_REF | {('BWPSet', 'allBWPRegularRef'), ('BWPSet', 'startBWPDlRef'),
                                              ('BWPSet', 'startBWPUlRef'), ('BWPSetCfg', 'dynPowerOptRef')}
+    # 11-Dec-2026 | Asked by: Sawan Gupta (UST), M4BS0648B | Changed by: Vinay Gupta
+    # UeCA / CaSCellHandling / CaSCellHandlingUeCfg=SA (ueGroupList) removed from XML, already sent in nr_03_gNodeBMOs.
+    # MOS in BACKUP_SCRIPT unchanged. TO REVERT: UECA_IN_XML = True
+    UECA_IN_XML = False
     # BW (MHz) -> (BWPSet id, numberOfRBs); odd = 90 MHz: (BWPSet id, numberOfRBs PBWP, numberOfRBs FBWP)
     BWP_EVEN = {100: (1, 273), 90: (2, 245), 80: (3, 217), 70: (4, 189), 60: (5, 162), 50: (6, 133), 40: (7, 106)}
     BWP_ODD = {100: (1, 245, 273), 90: (2, 217, 245), 80: (3, 189, 217), 70: (4, 162, 189), 60: (5, 133, 162), 50: (6, 106, 133),
@@ -92,16 +96,18 @@ fi
         ldn = F'{cucp},UeGroupSelection=1,UeGroupSelectionProfile=2'
         if not self.exists(ldn):
             self.x_set(ldn, {'ueGroupId': '2', 'ueGroupPriority': '15', 'selectionCriteria': '5qi>=5'}, create=True, group='UeGroup')
-        ca_cfgs = self.find(r'GNBDUFunction=1,UeCA=1,CaSCellHandling=.*,CaSCellHandlingUeCfg=', 'CaSCellHandlingUeCfg')
-        lists = [self.get(_, 'ueGroupList') for _ in ca_cfgs]
-        if not any(re.search('1.*2', ' '.join(_ if isinstance(_, list) else [str(_)])) for _ in lists if _ is not None):
-            ldn = F'{du},UeCA=1,CaSCellHandling=1,CaSCellHandlingUeCfg=SA'
-            if not self.exists(ldn):
-                self.x_set(ldn, {'sCellActDeactDataThres': '100', 'sCellActDeactDataThresHyst': '20', 'sCellDeactDelayTimer': '80',
-                                 'sCellActProhibitTimer': '10', 'sCellDeactProhibitTimer': '250', 'ueGroupList': ['1', '2']},
-                           create=True, group='UeCA')
+        if self.UECA_IN_XML:
+            ca_cfgs = self.find(r'GNBDUFunction=1,UeCA=1,CaSCellHandling=.*,CaSCellHandlingUeCfg=', 'CaSCellHandlingUeCfg')
+            lists = [self.get(_, 'ueGroupList') for _ in ca_cfgs]
+            if not any(re.search('1.*2', ' '.join(_ if isinstance(_, list) else [str(_)])) for _ in lists if _ is not None):
+                ldn = F'{du},UeCA=1,CaSCellHandling=1,CaSCellHandlingUeCfg=SA'
+                if not self.exists(ldn):
+                    self.x_set(ldn, {'sCellActDeactDataThres': '100', 'sCellActDeactDataThresHyst': '20', 'sCellDeactDelayTimer': '80',
+                                     'sCellActProhibitTimer': '10', 'sCellDeactProhibitTimer': '250', 'ueGroupList': ['1', '2']},
+                               create=True, group='UeCA')
         self.x_set_all(r'UeGroupSelectionProfile=2$', 'UeGroupSelectionProfile', {'selectionCriteria': '5qi>=5'}, group='UeGroup')
-        self.x_set_all(r'CaSCellHandlingUeCfg=SA$', 'CaSCellHandlingUeCfg', {'ueGroupList': ['1', '2']}, group='UeCA')
+        if self.UECA_IN_XML:
+            self.x_set_all(r'CaSCellHandlingUeCfg=SA$', 'CaSCellHandlingUeCfg', {'ueGroupList': ['1', '2']}, group='UeCA')
         for sid, crit, gid, prio, label in [('1', '5qi==1', '10', '100', 'R16VoNR'), ('2', 'rfsp==200', '11', '101', 'Allowlist Data'),
                                             ('3', '5qi==1 && rfsp==200', '12', '102', 'Allowlist VoNR')]:
             self.x_set(F'{cucp},UeGroupSelection=1,UeServiceGroupDefinition={sid}', {
