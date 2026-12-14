@@ -121,6 +121,13 @@ nodeIdentifier_dict = {
             'RadioNode CXP9024418/16 R20C43 RCG123.8': '4172-064-366',
             'RadioNode CXP9024418/22 R87C44 RCG123.8': '1196-600-262',
         },
+        # 14-Dec-2026 | Asked by: Suresh Uniyal (UST) - new subnetwork Beltsville on TIN03CNM (26Q3 OSS Model Identity)
+        # Also applies to Philadelphia (same ENM TIN03CNM). Changed by: Vinay Gupta. TO REVERT: remove this TIN03CNM block.
+        'TIN03CNM': {
+            'RadioNode CXP2010174/2 R59C52 26.Q3': '7766-922-709',
+            'RadioNode CXP9024418/16 R20C43 RCG123.8': '4172-064-366',
+            'RadioNode CXP9024418/22 R87C44 RCG123.8': '1196-600-262',
+        },
         # 11-Dec-2026 | Asked by: Kummara Raghuram / Suresh Uniyal (UST) - WestSacramento moved to PON06CNM, nodeIdentifier 7766-922-709
         # Changed by: Vinay Gupta. TO REVERT: remove this PON06CNM block.
         'PON06CNM': {

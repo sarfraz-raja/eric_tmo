@@ -1,0 +1,33 @@
+{% comment %} 09-Dec-2026 .ms-create form ke dropdown (select) ka look. Sirf CSS, select/onchange logic same.
+Chrome/Edge 135+ me list bhi styled dikhegi (appearance: base-select), baaki browser me normal list (dark text).
+TO REVERT: is file ka include hata do {% endcomment %}
+<style>
+.ms-create select.custom-select{height:36px;padding:0 34px 0 10px;color:#1f2a37!important;background-color:#fff;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23143b64' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")!important;
+  background-repeat:no-repeat!important;background-position:right 12px center!important;background-size:12px 12px!important;transition:border-color .15s,box-shadow .15s}
+.ms-create select.custom-select:hover:not(:disabled){border-color:#9fb3c8}
+.ms-create select.custom-select:focus{color:#1f2a37!important;border-color:#143b64!important;box-shadow:0 0 0 3px rgba(20,59,100,.15)!important}
+.ms-create select.custom-select:disabled{cursor:not-allowed;background-color:#f4f6f9!important;color:#9aa5b1!important;opacity:1}
+.ms-create select.custom-select option{color:#1f2a37;background:#fff}
+.ms-create select.custom-select option[value=""]{color:#8a96a3}
+
+@supports (appearance: base-select){
+  .ms-create select.custom-select,.ms-create select.custom-select::picker(select){appearance:base-select}
+  .ms-create select.custom-select{display:flex;align-items:center;width:100%;font-size:.9rem;border:1px solid #cfd8e3;border-radius:6px;background-image:none!important}
+  .ms-create select.custom-select::picker-icon{content:"";width:12px;height:12px;margin-left:auto;transition:transform .15s;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23143b64' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat center/12px}
+  .ms-create select.custom-select:open::picker-icon{transform:rotate(180deg)}
+  .ms-create select.custom-select:disabled::picker-icon{opacity:.4}
+  .ms-create select.custom-select::picker(select){border:1px solid #d6e0ea;border-radius:6px;padding:3px;margin-top:3px;background:#fff;
+    box-shadow:0 6px 18px rgba(20,59,100,.14);max-height:260px;width:max-content;min-width:200px;max-width:min(420px,90vw);overflow-y:auto;scrollbar-width:thin}
+  .ms-create select.custom-select option{display:flex;align-items:center;gap:16px;padding:6px 10px;border-radius:4px;font-size:.9rem;line-height:1.4;white-space:nowrap;color:#1f2a37;cursor:pointer;min-height:auto}
+  .ms-create select.custom-select option:hover,.ms-create select.custom-select option:focus-visible{background:#eef4fb;outline:0}
+  .ms-create select.custom-select option:checked{background:#e3edf8;color:#143b64;font-weight:600}
+  .ms-create select.custom-select option::checkmark{content:"";order:1;margin-left:auto;width:12px;height:12px;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23143b64' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") no-repeat center/12px}
+  .ms-create select.custom-select option[value=""]{color:#8a96a3;font-weight:400}
+  .ms-create select.custom-select option[value=""]:checked{background:transparent}
+  .ms-create select.custom-select option[value=""]:hover{background:#f4f7fb}
+  .ms-create select.custom-select option[value=""]::checkmark{display:none}
+}
+</style>

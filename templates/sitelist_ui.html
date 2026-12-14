@@ -1,0 +1,133 @@
+{% comment %} 09-Dec-2026 Script List (T-Mobile / VZ) + DB Update Report ka UI. Sirf look, page screen me fit (table andar scroll), data/permission same.
+TO REVERT: dono sitelist template git se purane version pe le aao aur ye file hata do {% endcomment %}
+<style>
+#mxl{--ink:#191919;--ink2:#5f6b7a;--ring:rgba(11,11,11,.10);--line:#edf0f4;--brand:#143b64;--s1:#257de0;
+  --ok:#0a8a1f;--okbg:#e6f6e9;--warn:#a86a00;--warnbg:#fff4d6;--bad:#b42324;--badbg:#fdecec;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);font-size:13px;margin:-2px 0 0;display:flex;flex-direction:column;min-height:380px}
+#mxl *{box-sizing:border-box}
+#mxl .mxl-msg{background:var(--okbg);color:var(--ok);border-radius:8px;padding:8px 12px;margin:0 0 10px;font-size:13px}
+#mxl .mxl-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+#mxl .mxl-head h3{font-size:20px;font-weight:600;margin:0;color:var(--brand)}
+#mxl .mxl-sub{color:var(--ink2);font-size:12px;margin-top:2px}
+#mxl .mxl-tabs{display:flex;gap:6px;align-items:center}
+#mxl .mxl-refresh{height:32px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ring);background:#fff;color:var(--brand);
+  border-radius:8px;padding:6px 11px;font-size:12.5px;cursor:pointer;line-height:1.2}
+#mxl .mxl-refresh:hover{background:#eef4fb}
+#mxl .mxl-card > .mxl-refresh{display:none}
+@media (min-width:992px){#mxl{margin-left:-30px;margin-right:-28px}}
+#mxl .mxl-card{background:#fff;border:1px solid var(--ring);border-radius:10px;padding:10px 12px 2px;flex:1;min-height:0;display:flex;flex-direction:column}
+
+/* DataTables controls */
+#mxl .dataTables_wrapper{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto;column-gap:12px;height:100%}
+#mxl .dataTables_wrapper .row{margin:0}
+#mxl .mxl-scroll{grid-column:1/-1;overflow:auto;border:1px solid var(--line);border-radius:8px;min-height:0}
+#mxl .mxl-scroll{scrollbar-width:thin;scrollbar-color:#c3cfdd transparent}
+#mxl .mxl-scroll::-webkit-scrollbar{width:8px;height:8px}
+#mxl .mxl-scroll::-webkit-scrollbar-thumb{background:#c3cfdd;border-radius:8px}
+#mxl .mxl-scroll::-webkit-scrollbar-track{background:transparent}
+#mxl .dataTables_length,#mxl .dataTables_filter{margin:0 0 10px;font-size:12.5px;color:var(--ink2)}
+#mxl .dataTables_length{float:none;grid-column:1;justify-self:start;position:static!important;top:auto!important;left:auto!important;bottom:auto!important}
+#mxl .dataTables_filter{float:none;grid-column:2;display:flex;align-items:center;justify-content:flex-end;gap:8px}
+#mxl .dataTables_length label,#mxl .dataTables_filter label{margin:0;font-weight:400;display:inline-flex;align-items:center;gap:6px}
+#mxl .dataTables_length select,#mxl .dataTables_filter input{border:1px solid var(--ring)!important;border-radius:6px!important;height:32px;
+  padding:4px 8px!important;font-size:13px!important;background:#fff!important;color:var(--ink)!important;margin:0!important;box-shadow:none!important;outline:0}
+#mxl .dataTables_filter input{width:240px!important;padding-left:30px!important;
+  background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235f6b7a' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") no-repeat 9px center!important}
+#mxl .dataTables_filter input:focus,#mxl .dataTables_length select:focus{border-color:var(--s1)!important;box-shadow:0 0 0 3px rgba(37,125,224,.15)!important}
+#mxl .dataTables_info{float:none;grid-column:1;font-size:12px;color:var(--ink2);padding:10px 0 6px!important}
+#mxl .dataTables_paginate{float:none;grid-column:2;padding:6px 0!important;margin:0!important}
+#mxl .dataTables_paginate .paginate_button{display:inline-block;min-width:30px;width:auto!important;height:30px;line-height:28px;text-align:center;padding:0 8px!important;margin:0 2px!important;
+  border:1px solid var(--ring)!important;border-radius:6px!important;background:#fff!important;color:var(--ink)!important;font-size:12.5px;cursor:pointer;text-decoration:none!important}
+#mxl .dataTables_paginate .paginate_button:hover{background:#eef4fb!important;color:var(--brand)!important}
+#mxl .dataTables_paginate .paginate_button.current{background:var(--brand)!important;border-color:var(--brand)!important;color:#fff!important}
+#mxl .dataTables_paginate .paginate_button.disabled{opacity:.45;cursor:default;background:#fff!important;color:var(--ink2)!important}
+#mxl .dataTables_paginate .ellipsis{padding:0 4px;background:transparent!important;color:var(--ink2)}
+#mxl .dataTables_paginate span{background:transparent!important}
+#mxl .dataTables_wrapper:before,#mxl .dataTables_wrapper:after{display:none!important}
+#mxl table.mxl-t thead{box-shadow:none!important}
+#mxl .table-responsive{flex:1;min-height:0;overflow:hidden!important;border:0}
+
+/* table */
+#mxl table.mxl-t{height:auto!important;width:100%!important;margin:0!important;border:0!important;border-collapse:separate!important;border-spacing:0!important;font-size:13px}
+#mxl table.mxl-t thead th{background:#f4f7fb!important;color:var(--ink2)!important;font-size:11.5px!important;font-weight:600!important;text-transform:uppercase;letter-spacing:.03em;
+  text-align:left!important;vertical-align:middle!important;padding:10px 10px!important;border:0!important;border-bottom:1px solid var(--line)!important;box-shadow:none!important;
+  white-space:nowrap;height:auto!important;line-height:1.3!important;position:sticky;top:0;z-index:1}
+#mxl table.mxl-t thead th.sorting,#mxl table.mxl-t thead th.sorting_asc,#mxl table.mxl-t thead th.sorting_desc{cursor:pointer;background-image:none!important}
+#mxl table.mxl-t thead th:before,#mxl table.mxl-t thead th:after{display:none!important}
+#mxl table.mxl-t thead th .si{display:inline-block!important;margin-left:5px;opacity:.35;font-size:10px}
+#mxl table.mxl-t thead th .si:after{content:"\2195"}
+#mxl table.mxl-t thead th.sorting_asc .si:after{content:"\2191"}
+#mxl table.mxl-t thead th.sorting_desc .si:after{content:"\2193"}
+#mxl table.mxl-t thead th.sorting_asc .si,#mxl table.mxl-t thead th.sorting_desc .si{opacity:1;color:var(--brand)}
+#mxl table.mxl-t tbody td{padding:8px 10px!important;border:0!important;border-bottom:1px solid var(--line)!important;text-align:left!important;
+  vertical-align:middle!important;height:auto!important;line-height:1.35!important;background:#fff!important;color:var(--ink)!important;white-space:nowrap}
+#mxl table.mxl-t tbody tr:last-child td{border-bottom:0!important}
+#mxl table.mxl-t tbody tr:hover td{background:#f6f9fd!important}
+#mxl table.mxl-t td.n{color:var(--ink2)!important;font-variant-numeric:tabular-nums;width:48px}
+#mxl table.mxl-t td.node{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;font-weight:600;color:var(--brand)!important;white-space:normal;word-break:break-all;min-width:110px}
+#mxl table.mxl-t td.who{color:var(--ink2)!important;max-width:200px;overflow:hidden;text-overflow:ellipsis}
+#mxl table.mxl-t td.rm{white-space:normal;min-width:160px;max-width:420px;color:var(--ink2)!important}
+#mxl table.mxl-t td.dt{font-variant-numeric:tabular-nums;color:var(--ink2)!important}
+#mxl table.mxl-t td.dt span{color:var(--ink)}
+#mxl table.mxl-t td.dataTables_empty{text-align:center!important;color:var(--ink2)!important;padding:28px!important}
+
+/* status + action */
+#mxl .st{width:auto!important;min-width:0!important;height:auto!important;justify-content:flex-start!important;line-height:1.4!important;display:inline-flex;align-items:center;gap:6px;border-radius:20px;padding:3px 10px 3px 8px;font-size:12px;font-weight:600}
+#mxl .st .d{width:7px!important;height:7px!important;border-radius:50%;background:currentColor;display:inline-block;flex:none}
+#mxl .st.ok{background:var(--okbg);color:var(--ok)}
+#mxl .st.run{background:var(--warnbg);color:var(--warn)}
+#mxl .st.ok .d{background:var(--ok)!important}
+#mxl .st.bad .d{background:var(--bad)!important}
+#mxl .st.run .d{background:#e0a100!important;animation:mxlpulse 1.1s ease-in-out infinite}
+#mxl .st.bad{background:var(--badbg);color:var(--bad)}
+@keyframes mxlpulse{0%,100%{opacity:1}50%{opacity:.25}}
+#mxl .act{display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:5px 11px;font-size:12px;font-weight:600;text-decoration:none!important;
+  border:1px solid transparent;transition:background .12s,transform .12s;white-space:nowrap}
+#mxl .act svg{width:14px!important;height:14px!important;flex:none;display:inline-block!important}
+#mxl .act.dl{background:var(--brand);color:#fff!important}
+#mxl .act svg,#mxl .act svg *{stroke:currentColor!important;color:inherit!important;fill:none!important}
+#mxl .act.dl:hover{background:#0f2e50;transform:translateY(-1px)}
+#mxl .act.log{background:#fff;color:var(--bad)!important;border-color:#f1c4c4}
+#mxl .act.log:hover{background:var(--badbg)}
+#mxl .act.wait{color:var(--warn);font-weight:500;padding-left:0}
+#mxl .spin{width:14px;height:14px;border:2px solid #f3d999;border-top-color:var(--warn);border-radius:50%;animation:mxlspin .8s linear infinite;display:inline-block}
+@keyframes mxlspin{to{transform:rotate(360deg)}}
+@media (max-width:1400px){
+  #mxl table.mxl-t td.who{max-width:150px}
+  #mxl table.mxl-t td.dt{white-space:normal;min-width:84px}
+}
+@media (max-width:767px){
+  #mxl .dataTables_wrapper{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto}
+  #mxl .dataTables_paginate{white-space:normal}
+  #mxl .dataTables_paginate .paginate_button{margin:2px!important}
+  #mxl .dataTables_length,#mxl .dataTables_filter,#mxl .dataTables_info,#mxl .dataTables_paginate{grid-column:1;text-align:center;justify-self:stretch}
+  #mxl .dataTables_filter input{width:100%!important}
+  #mxl .dataTables_filter label{display:flex}
+  #mxl .dataTables_info{padding:6px 0 0!important}
+}
+</style>
+<script>
+(function(){
+  // page scroll na ho: #mxl ki height = screen me bachi jagah, table apne box me scroll hoga
+  var box = document.getElementById('mxl');
+  function fit(){
+    if (!box) return;
+    var top = box.getBoundingClientRect().top + window.pageYOffset;
+    box.style.height = Math.max(window.innerHeight - top - 8, 380) + 'px';
+  }
+  fit(); window.addEventListener('resize', fit);
+
+  // DataTable init datatables-demo.js ke ready me hota hai (jQuery page ke end me load hota hai),
+  // isliye 'load' ke baad jQuery ready queue me lagao -> hamesha DataTable init ke baad chalega
+  window.addEventListener('load', function(){ if (window.jQuery) window.jQuery(init); });
+  function init(){
+    var $ = window.jQuery, $t = $('#dataTable');
+    if (!$t.length || !$.fn.dataTable || !$.fn.dataTable.isDataTable($t)) return;
+    $t.wrap('<div class="mxl-scroll"></div>');
+    $('#mxl .mxl-refresh').appendTo($t.closest('.dataTables_wrapper').find('.dataTables_filter'));
+    $t.on('draw.dt', function(){ $t.parent().scrollTop(0); });
+    $t.find('thead th').append('<span class="si"></span>');
+    fit();
+  }
+})();
+</script>

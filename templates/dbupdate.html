@@ -1,6 +1,49 @@
 {% extends "base.html" %}
 {% block content %}
 {% load static %}
+{% comment %} 09-Dec-2026 DB Update page UI (Create Script page jaisa). Form fields/name/action same.
+TO REVERT: git checkout templates/dbupdate.html {% endcomment %}
+<style>
+    .ms-create { max-width: 1100px; margin: 4px auto 16px; }
+    .ms-create .ms-page-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .ms-create .ms-page-title { margin: 0; font-size: 1.25rem; font-weight: 600; color: #143b64; }
+    .ms-create .ms-page-sub { margin: 2px 0 0; font-size: .82rem; color: #6c7a89; }
+    .ms-create .ms-card { background: #fff; border: 1px solid #e3e8ef; border-radius: 10px; box-shadow: 0 2px 8px rgba(20, 59, 100, .06); }
+    .ms-create .ms-section { padding: 16px 24px; border-bottom: 1px solid #edf1f6; }
+    .ms-create .ms-section-title { margin: 0 0 10px; font-size: .72rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #6c7a89; }
+    .ms-create .ms-section .form-group { margin-bottom: 14px; }
+    .ms-create .ms-label { display: block; margin-bottom: 4px; font-size: .85rem; font-weight: 500; color: #2d3748; }
+    .ms-create .ms-req { color: #c53030; margin-left: 2px; }
+    .ms-create .ms-help { display: block; margin-top: 4px; font-size: .76rem; color: #6c7a89; }
+    .ms-create .form-control, .ms-create .custom-file-label { border-color: #cfd8e3; border-radius: 6px; font-size: .9rem; }
+    .ms-create .form-control { height: 40px; }
+    .ms-create .custom-file, .ms-create .custom-file-input, .ms-create .custom-file-label { height: 40px; }
+    .ms-create .custom-file-label { line-height: 28px; }
+    .ms-create .custom-file-label::after { height: 38px; line-height: 28px; }
+    .ms-create .form-control:focus, .ms-create .custom-file-input:focus ~ .custom-file-label {
+        border-color: #143b64; box-shadow: 0 0 0 3px rgba(20, 59, 100, .15); }
+    .ms-create .custom-file-label { color: #6c7a89; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 90px; }
+    .ms-create .custom-file-label.selected { color: #2d3748; }
+    .ms-create .custom-file-label::after { content: "Browse"; background: #f4f6f9; color: #143b64; font-weight: 500; border-left-color: #cfd8e3; }
+    .ms-create .ms-note { display: flex; gap: 10px; align-items: flex-start; background: #fff8e6; border: 1px solid #f6e0a8; color: #7a5600;
+                          border-radius: 8px; padding: 10px 12px; font-size: .8rem; margin-top: 2px; }
+    .ms-create .ms-note svg { flex: none; margin-top: 1px; }
+    .ms-create .ms-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px;
+                             padding: 12px 24px; background: #fafbfd; border-radius: 0 0 10px 10px; }
+    .ms-create .ms-btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 18px; border-radius: 6px;
+                         font-size: .9rem; font-weight: 600; border: 1px solid #143b64; cursor: pointer; transition: background-color .15s ease; }
+    .ms-create .ms-btn-primary { background: #143b64; color: #fff; }
+    .ms-create .ms-btn-primary:hover { background: #0f2e4f; }
+    .ms-create .ms-btn-secondary { background: #fff; color: #143b64; }
+    .ms-create .ms-btn-secondary:hover { background: #f0f4f9; }
+    .ms-create .ms-btn:disabled { opacity: .7; cursor: not-allowed; }
+    .ms-create .ms-spinner { display: none; width: 14px; height: 14px; border: 2px solid rgba(255, 255, 255, .4); border-top-color: #fff;
+                             border-radius: 50%; animation: ms-spin .8s linear infinite; }
+    .ms-create .ms-busy .ms-spinner { display: inline-block; }
+    @keyframes ms-spin { to { transform: rotate(360deg); } }
+    .ms-create .ms-links a { font-size: .875rem; font-weight: 500; color: #143b64; }
+</style>
+{% include "select_ui.html" %}
 <body class="sb-nav-fixed" style="background-color: #eff7fe;">
     {% include "navHeader.html" %}
     <div id="layoutSidenav">
@@ -8,57 +51,93 @@
         <div id="layoutSidenav_content">
             <main>
                 <div class="container-fluid">
-                    <div class="container-fluid">
-                        <div class="row justify-content-center">
-                            <div class="col-lg-12">
-                                <div class="card shadow-lg border-0 rounded-lg mt-5">
-                                    
-                                    <div class="card-body">
-                                        {% for message in messages %}
-                                        <p style="color:green">{{message}}</p>
-                                        {% endfor %}
-                                        <form action="" method="POST" enctype="multipart/form-data"
-                                            class="was-validated">
-                                            {% csrf_token %}
-                                            <!-- First Section -->
-                                            <div class="form-group row">
-                                                <div class="form-group col-md-6 row">
-                                                    <label class="col-md-4" for="version">DB Type</label>
-                                                    <select class="col-md-8 custom-select" name="appname" id="appname" required>
-                                                        <option value="" selected>Please Select DB Type...</option>
-                                                        {% for item in appname %}
-                                                            <option value="{{item}}">{{item}}</option>
-                                                        {% endfor %}
-                                                    </select>
-                                                </div>
-                                                <div class="form-group col-md-6 row">
-                                                    <label class="col-md-4" for="dbupdate_file">Upload File...</label>
-                                                    <div class="col-md-8 custom-file">
-                                                        <input type="file" class="custom-file-input" id="dbupdate_file" name="dbupdate_file" required accept=".xlsx">
-                                                        <label class="custom-file-label" for="validatedCustomFile" id="dbupdate_file">Upload xlsx DB file...</label>
-                                                    </div>
-                                                </div>
-                                                <div class="form-group col-md-6 row">
-                                                    <label class="col-md-4" for="remark">Remark</label>
-                                                    <input type="text" class="col-md-8 form-control" id="remark" name="remark" placeholder="Details..." required>
-                                                </div>
-											</div>
-											<div class="form-row centerbtn">
-                                                <button type="submit" class="btn btn-primary">Submit</button>
+                    <div class="ms-create">
+                        <div class="ms-page-head">
+                            <div>
+                                <h1 class="ms-page-title">DB Update</h1>
+                                <p class="ms-page-sub">Upload the DB workbook to update master data. Fields marked <span class="ms-req">*</span> are required.</p>
+                            </div>
+                            <div class="ms-links"><a href="/dbupdatelist">View DB Update Report &rarr;</a></div>
+                        </div>
+
+                        {% for message in messages %}
+                        <div class="alert alert-success" role="alert">{{ message }}</div>
+                        {% endfor %}
+
+                        <form action="" method="POST" enctype="multipart/form-data" id="dbUpdateForm" novalidate>
+                            {% csrf_token %}
+                            <div class="ms-card">
+                                <div class="ms-section">
+                                    <h2 class="ms-section-title">Update Details</h2>
+                                    <div class="form-row">
+                                        <div class="form-group col-md-4">
+                                            <label for="appname" class="ms-label">DB Type<span class="ms-req">*</span></label>
+                                            <select class="custom-select" name="appname" id="appname" required>
+                                                <option value="" selected>--Select--</option>
+                                                {% for item in appname %}
+                                                    <option value="{{item}}">{{item}}</option>
+                                                {% endfor %}
+                                            </select>
+                                            <div class="invalid-feedback">Select a DB type</div>
+                                        </div>
+                                        <div class="form-group col-md-4">
+                                            <label for="dbupdate_file" class="ms-label">DB File<span class="ms-req">*</span></label>
+                                            <div class="custom-file">
+                                                <input type="file" class="custom-file-input" id="dbupdate_file" name="dbupdate_file" required accept=".xlsx">
+                                                <label class="custom-file-label" for="dbupdate_file">Choose file</label>
+                                                <div class="invalid-feedback">Upload the DB file</div>
                                             </div>
-                                        </form>
+                                            <small class="ms-help">Excel workbook (.xlsx)</small>
+                                        </div>
+                                        <div class="form-group col-md-4">
+                                            <label for="remark" class="ms-label">Remark<span class="ms-req">*</span></label>
+                                            <input type="text" class="form-control" id="remark" name="remark" placeholder="e.g. TMO_26_Q3_EC2 - v2" required>
+                                            <div class="invalid-feedback">Enter a remark</div>
+                                            <small class="ms-help">Shown in the DB Update Report</small>
+                                        </div>
                                     </div>
-                                    <div class="card-footer text-center">
-                                        <div class="small footer-text"><a class="footer-text" href="/dbupdatelist">DB Update List</a></div>
+                                    <div class="ms-note">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a86a00" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16.5v.01"/></svg>
+                                        <span>The selected DB is updated as soon as you submit. Check the DB type and file before you continue.</span>
                                     </div>
                                 </div>
+
+                                <div class="ms-actions">
+                                    <button type="reset" class="ms-btn ms-btn-secondary" id="resetBtn">Reset</button>
+                                    <button type="submit" class="ms-btn ms-btn-primary" id="dbUpdateBtn">
+                                        <span class="ms-spinner" aria-hidden="true"></span><span class="ms-btn-text">Update DB</span>
+                                    </button>
+                                </div>
                             </div>
-                        </div>
+                        </form>
                     </div>
                 </div>
             </main>
         </div>
     </div>
-    <script>var customer1={{customer1|safe}};</script>
+    <script>
+        (function () {
+            var form = document.getElementById('dbUpdateForm');
+            var btn = document.getElementById('dbUpdateBtn');
+            form.addEventListener('submit', function (event) {
+                if (!form.checkValidity()) {
+                    event.preventDefault();
+                    form.classList.add('was-validated');
+                    return;
+                }
+                btn.disabled = true;
+                btn.classList.add('ms-busy');
+                btn.querySelector('.ms-btn-text').textContent = 'Updating...';
+            });
+            form.addEventListener('reset', function () {
+                setTimeout(function () {
+                    form.classList.remove('was-validated');
+                    form.querySelectorAll('.custom-file-label').forEach(function (l) { l.classList.remove('selected'); l.textContent = 'Choose file'; });
+                });
+            });
+            window.addEventListener('pageshow', function () {
+                btn.disabled = false; btn.classList.remove('ms-busy'); btn.querySelector('.ms-btn-text').textContent = 'Update DB';
+            });
+        })();
+    </script>
 {% endblock %}
-

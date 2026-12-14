@@ -8,57 +8,60 @@
             <div id="layoutSidenav_content">
                 <main>
                     <div class="container-fluid">
+                        <div id="mxl">
                         {% for message in messages %}
-                        <p style="color:green"> {{message}} </p>
+                        <p class="mxl-msg"> {{message}} </p>
                         {% endfor %}
-                        <div class="card mb-4">
-                            <div class="card-body">
+                        <div class="mxl-card">
+                                <button type="button" class="mxl-refresh" onclick="location.reload()" title="Reload list">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#143b64" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg>Refresh
+                                </button>
                                 <div class="table-responsive">
-                                    <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0" >
+                                    <table class="table mxl-t" id="dataTable" width="100%" cellspacing="0" >
                                         <thead>
                                             <tr >
                                                 <th>ID</th>
-                                                <th>SW Relese</th>
+                                                <th>SW Release</th>
                                                 <th>Market</th>
                                                 <th>ENM</th>
                                                 <th>Node ID</th>
-                                                <th>CreatedBy</th>
-                                                <th>Time of Creation</th>
-                                                <th>Status</th>
+                                                <th>Created By</th>
+                                                <th>Created On</th>
+                                                <th data-st="1">Status</th>
                                                 <th>Script</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {% for job in jobs %}
                                             <tr>
-                                                <td>{{forloop.counter}}</td>
+                                                <td class="n">{{forloop.counter}}</td>
                                                 <td>{{job.client.software.swname}}</td>
                                                 <td>{{job.client.mname}}</td>
                                                 <td>{{job.client.enm}}</td>
-                                                <td>{{job.sites}}</td>
-                                                <td>{{job.user.username}}</td>
-                                                <td>{{job.create_dt|date:'m-d-Y H:i:s'}}</td>
-                                                <td>{{job.status}}</td>
+                                                <td class="node">{{job.sites}}</td>
+                                                <td class="who" title="{{job.user.username}}">{{job.user.username}}</td>
+                                                <td class="dt" data-order="{{job.create_dt|date:'U'}}"><span>{{job.create_dt|date:'m-d-Y'}}</span> {{job.create_dt|date:'H:i:s'}}</td>
+                                                <td>{% if job.status == 'Completed' %}<span class="st ok"><span class="d"></span>{{job.status}}</span>{% elif job.status == 'Running' or job.status == 'Queued' %}<span class="st run"><span class="d"></span>{{job.status}}</span>{% else %}<span class="st bad"><span class="d"></span>{{job.status}}</span>{% endif %}</td>
                                                 <td>
                                                     {% if job.status == 'Completed' %}
-                                                    <a href="/media/tmobile/{{job.script}}">Script <i class="fa fa-download" style="font-size:24px;color:green"></i></a>
+                                                    <a class="act dl" href="/media/tmobile/{{job.script}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>Script</a>
                                                     {% elif job.status == 'Running' or job.status == 'Queued' %}
-                                                    <div class="fa-2x">  <i class="fas fa-spinner fa-spin " style="font-size:24px;color:orange"></i></div>
+                                                    <span class="act wait"><span class="spin"></span>Generating</span>
                                                     {% else %}
-                                                    <a href="/media/tmobile/{{job.script}}">Log <i class="fa fa-download" style="font-size:24px;color:red"></i></a>
+                                                    <a class="act log" href="/media/tmobile/{{job.script}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>Log</a>
                                                     {% endif %}
                                                 </td>
                                             </tr>
                                             {%endfor%}
                                         </tbody>
-                                    </table>   
+                                    </table>
                                 </div>
-                            </div>
                         </div>
+                        </div>
+                        {% include "sitelist_ui.html" %}
                     </div>
                 </main>
             </div>
         </div>
         <meta http-equiv="refresh" content="500" />
 {% endblock %}
-
