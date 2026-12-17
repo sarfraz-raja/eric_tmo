@@ -341,6 +341,38 @@ class tmo_xml_base:
         for key in ret_dict: ret_dict[key] = mo_data.get(key, ret_dict[key])
         return ret_dict
 
+    # 17-Dec-2026 | Asked by: Suresh Uniyal (UST), 7WAS182A eranVlanPortRef missing in lte_03 | Changed by: Vinay Gupta
+    # ERAN chain for an ExternalENodeBFunction eranVlanPortRef, parent first: [(moc, ldn, attrs)].
+    # VlanPort from DCGK; EthernetPort/TnPort from CIQ BBId/IDLE, same values as C07_nr_20_lte_20_Idle (new BB TnPort can differ from DCGK).
+    # Empty list if ref not in DCGK or no IDLE port in CIQ (then eran_vlan_ref_check drops the ref). Revert: remove this function and its calls in C08_lte_03_eNodeBMOs.py / lte_03_eNodeBMOs_mos.py.
+    def get_eran_vlan_chain(self, *, site: str, ref: str) -> list:
+        site_obj = self.usid.sites.get(F'site_{site}')
+        ldn = re.sub(r'^.*?ManagedElement=[^,]*,', '', ref or '')
+        mos = site_obj.get_mos_w_end_str(mo_ldn=F',{ldn}') if site_obj and ldn else []
+        if len(mos) == 0 or self.get_end_moc(ldn) != 'VlanPort' or not self.enbdata.get('IDLE') or not self.enbdata.get('BBId'): return []
+        dcgk = site_obj.site_extract_data(mos[0])
+        eth = re.sub(r'^.*?ManagedElement=[^,]*,', '', dcgk.get('encapsulation') or '') or 'Transport=1,EthernetPort=ERAN'
+        tn = F'Equipment=1,FieldReplaceableUnit={self.enbdata["BBId"]},TnPort={self.enbdata["IDLE"]}'
+        motype, self.motype = self.motype, 'default'
+        tn_dict = self.get_mo_dict_from_site_or_db(moc='TnPort', mo_id=self.enbdata['IDLE'])
+        self.motype = motype
+        eth_dict = {'ethernetPortId': eth.split('=')[-1], 'administrativeState': '1 (UNLOCKED)', 'admOperatingMode': '9 (10G_FULL)',
+                    'autoNegEnable': 'false', 'encapsulation': tn, 'userLabel': self.enbdata['IDLE']}
+        # values as per Suresh (UST) lte_03 block 17-Dec-2026: vlanId from DCGK, userLabel = VlanPort id
+        vlan_dict = {'vlanPortId': ldn.split('=')[-1], 'vlanId': dcgk.get('vlanId') or '4050', 'userLabel': ldn.split('=')[-1], 'encapsulation': eth}
+        return [('TnPort', tn, tn_dict), ('EthernetPort', eth, eth_dict), ('VlanPort', ldn, vlan_dict)]
+
+    def eran_vlan_ref_check(self, temp_dict: dict, site: str):
+        # keep eranVlanPortRef only if its VlanPort chain can be created (added to self.eran_chain {ldn: (moc, attrs)}), else drop it
+        ref = temp_dict.get('eranVlanPortRef')
+        if ref in [None, ''] or not self.enbdata.get('BBChange', True): return  # no BB change: VlanPort already on node, keep ref as before
+        if not hasattr(self, 'eran_chain'): self.eran_chain, self.eran_done = {}, {}
+        if ref not in self.eran_done:
+            chain = self.get_eran_vlan_chain(site=site, ref=ref)
+            self.eran_done[ref] = len(chain) > 0
+            for moc, ldn, attrs in chain: self.eran_chain.setdefault(ldn, (moc, attrs))
+        if not self.eran_done[ref]: temp_dict.pop('eranVlanPortRef', None)
+
     def append_equipment_elems(self, site, parent_mo, parent_mo_tag, moc: str):
         db_dict = self.get_mo_attributes(moc)
         for c_mo in site.find_mo_ending_with_parent_str(moc, parent_mo_tag):

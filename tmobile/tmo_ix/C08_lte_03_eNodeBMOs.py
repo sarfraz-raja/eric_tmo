@@ -21,7 +21,27 @@ class C08_lte_03_eNodeBMOs(tmo_xml_base):
         # AirIfLoadProfile
         for mo in self.union_of_mo_cosite_create_xml_script(moc='AirIfLoadProfile'): enb_mo.appendChild(mo)
         # Relations & External MOs
+        self.eran_chain, self.eran_done = {}, {}
         for mo_r in self.eutran_network(): enb_mo.appendChild(mo_r)
+        # 17-Dec-2026 | Asked by: Suresh Uniyal (UST), 7WAS182A | Changed by: Vinay Gupta
+        # eranVlanPortRef parent MO Transport=1,VlanPort=ERAN (DCGK) + EthernetPort/TnPort (CIQ) created here, before ENodeBFunction.
+        # Revert: remove this block and the eran_vlan_ref_check line in eutran_network.
+        tmp_dict = {'Equipment': {'equipmentId': '1', 'FieldReplaceableUnit': {'fieldReplaceableUnitId': None, 'TnPort': []}},
+                    'Transport': {'transportId': '1', 'EthernetPort': [], 'VlanPort': []}}
+        for ldn, (moc, attrs) in self.eran_chain.items():
+            if moc == 'TnPort':
+                tmp_dict['Equipment']['FieldReplaceableUnit']['fieldReplaceableUnitId'] = ldn.split(',')[1].split('=')[-1]
+                tmp_dict['Equipment']['FieldReplaceableUnit']['TnPort'].append(attrs)
+            else: tmp_dict['Transport'][moc].append(attrs)
+        if len(tmp_dict['Equipment']['FieldReplaceableUnit']['TnPort']) > 0:
+            me_mo.insertBefore(self.mo_add_form_dict_xml(tmp_dict['Equipment'], 'Equipment'), enb_mo)
+        if len(tmp_dict['Transport']['EthernetPort'] + tmp_dict['Transport']['VlanPort']) > 0:
+            me_mo.insertBefore(self.mo_add_form_dict_xml(tmp_dict['Transport'], 'Transport'), enb_mo)
+        if len(tmp_dict['Transport']['VlanPort']) > 0:  # ENodeBFunction eranVlanPortRef + Elastic RAN feature, as per Suresh (UST) lte_03 block
+            vlan_ldn = [_ for _ in self.eran_chain if self.eran_chain[_][0] == 'VlanPort'][0]
+            enb_mo.appendChild(self.mo_add_form_dict_xml({'eranVlanPortRef': vlan_ldn}, 'ENodeBFunction').firstChild)
+            me_mo.insertBefore(self.mo_add_form_dict_xml({'systemFunctionsId': '1', 'Lm': {'lmId': '1', 'FeatureState': [
+                {'featureStateId': 'CXC4012034', 'featureState': '1 (ACTIVATED)'}]}}, 'SystemFunctions'), enb_mo)
         for mo_r in self.gutra_network(): enb_mo.appendChild(mo_r)
         for mo_r in self.utran_network(): enb_mo.appendChild(mo_r)
         for mo_r in self.geran_network(): enb_mo.appendChild(mo_r)
@@ -43,6 +63,9 @@ class C08_lte_03_eNodeBMOs(tmo_xml_base):
             if df_enx.loc[df_enx.xid == xid].shape[0] > 0:
                 row_ext_enb = df_enx.loc[df_enx.xid == xid].iloc[0]
                 temp_dict = self.update_db_with_mo_for_siteid_and_fdn('ExternalENodeBFunction', row_ext_enb.postsite, row_ext_enb.fdn)
+                # 17-Dec-2026 | Asked by: Suresh Uniyal (UST), 7WAS182A | Changed by: Vinay Gupta
+                # eranVlanPortRef kept as DCGK if its VlanPort can be created in create_rpc_msg, else dropped. Revert: remove the line below.
+                self.eran_vlan_ref_check(temp_dict, row_ext_enb.postsite)
                 temp_dict.update({'externalENodeBFunctionId': row_ext_enb.xid,
                                   'eNBId': row_ext_enb.enbid,
                                   'eNodeBPlmnId': row_ext_enb.plmn})

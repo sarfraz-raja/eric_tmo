@@ -809,6 +809,10 @@ class tmo_usid_data:
         df_enb_ee.loc[(~df_enb_ee.t_postcell.isna()), ['scell']] = df_enb_ee.loc[(~df_enb_ee.t_postcell.isna()), ['postcell', 't_postcell']].apply(
             lambda x: '1 (ALLOWED)' if x.postcell[-2] == x.t_postcell[-2] else '2 (AUTO)', axis=1)
         df_enb_ee.loc[(~df_enb_ee.t_postcell.isna()), 'israllowed'] = 'false'
+        # 17-Dec-2026 | Asked by: Sawan Gupta / Suresh Uniyal (UST), lte_05 error 7WAS378A, 7WAS182A | Changed by: Vinay Gupta
+        # Mark co-site (own node) relations here. Before, xid '1' was used as the mark, so a real ExternalENodeBFunction=1
+        # from DCGK became 'ENodeBFunction=1,EUtranCellFDD=<x>' (wrong neighborCellRef). Revert: remove 'cosite' lines.
+        df_enb_ee['cosite'] = df_enb_ee.xid.isna()
         df_enb_ee.loc[df_enb_ee.xid.isna(), 'xid'] = '1'
         df_enb_ee.loc[df_enb_ee.xcellid.isna(), 'xcellid'] = df_enb_ee.loc[df_enb_ee.xcellid.isna(), ['t_postcell']].apply(
             lambda x: x.t_postcell, axis=1)
@@ -825,7 +829,7 @@ class tmo_usid_data:
             df_enb_ee['extcell'] = df_enb_ee[['xid', 'xcellid', 'celltype', 'postsite']].apply(
                 lambda x: F'ENodeBFunction=1,EUtraNetwork={self.enodeb[x.postsite]["EUtraNetwork"]},'
                           F'ExternalENodeBFunction={x.xid},ExternalEUtranCell{x.celltype}={x.xcellid}', axis=1)
-            df_enb_ee.loc[df_enb_ee.xid == '1', 'extcell'] = df_enb_ee.loc[df_enb_ee.xid == '1', ['xcellid', 'celltype']].apply(
+            df_enb_ee.loc[df_enb_ee.cosite, 'extcell'] = df_enb_ee.loc[df_enb_ee.cosite, ['xcellid', 'celltype']].apply(
                 lambda x: F'ENodeBFunction=1,EUtranCell{x.celltype}={x.xcellid}', axis=1)
         else:
             df_enb_ee['extcell'] = None
@@ -837,7 +841,7 @@ class tmo_usid_data:
             lambda x: x.scell_ciq, axis=1)
         df_enb_ee.loc[(~df_enb_ee.remove_ciq.isna()), 'israllowed'] = df_enb_ee.loc[(~df_enb_ee.remove_ciq.isna()), ['remove_ciq']].apply(
             lambda x: x.remove_ciq, axis=1)
-        df_enb_ee = df_enb_ee.replace({np.nan: None}).drop(['mo_count', 'scell_ciq', 'scell_ciq', 't_postcell', 'remove_ciq'], axis=1, inplace=False)
+        df_enb_ee = df_enb_ee.replace({np.nan: None}).drop(['mo_count', 'scell_ciq', 'scell_ciq', 't_postcell', 'remove_ciq', 'cosite'], axis=1, inplace=False)
 
         # df_enb_ee.loc[df_enb_ee.t_postcell.isin(self.df_enb_cell.loc[self.df_enb_cell.addcell & self.df_enb_cell.celltype.isin(['FDD', 'TDD']) &
         #                                                              (~self.df_enb_cell.precell.isna())].postcell.unique()), 'flag'] = True

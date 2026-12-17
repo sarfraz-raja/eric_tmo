@@ -18,10 +18,32 @@ class lte_03_eNodeBMOs_mos(tmo_xml_base):
         # AirIfLoadProfile
         lines.extend(self.union_of_mo_cosite_create_mos_script(moname='AirIfLoadProfile', parentmo=parent_mo))
 
-        lines.extend(self.eutra_network())
+        self.eran_chain, self.eran_done = {}, {}
+        eutra_lines = self.eutra_network()
+        lines.extend(self.eran_vlan())  # 17-Dec-2026 Vinay Gupta: ERAN VlanPort from DCGK before ExternalENodeBFunction, remove to revert
+        lines.extend(eutra_lines)
         lines.extend(self.gutra_network())
         lines.extend(self.utra_network())
         lines.extend(self.gera_network())
+        return lines
+
+    # 17-Dec-2026 | Asked by: Suresh Uniyal (UST), 7WAS182A | Changed by: Vinay Gupta
+    # crn eranVlanPortRef parent MO: TnPort/EthernetPort (CIQ) -> VlanPort (DCGK). Revert: remove this function and its call.
+    def eran_vlan(self):
+        # format as per Suresh (UST) lte_03 block: pr / if $nr_of_mos guards
+        lines, vlan_ldn = [], None
+        for ldn, (moc, attrs) in self.eran_chain.items():
+            crn = ['    ' + _ for _ in self.create_mos_script_from_dict(attrs, moc, ldn) if _ != '']
+            lines.extend([F'pr {ldn}$', 'if $nr_of_mos = 0'] + crn)
+            if moc == 'EthernetPort': lines.extend(['else', F'    deb {ldn}$'])
+            elif moc == 'VlanPort':
+                lines.extend(['else', F'    set {ldn}$ vlanId {attrs.get("vlanId")}'])
+                vlan_ldn = ldn
+            lines.extend(['fi', ''])
+        if vlan_ldn:
+            lines.extend(['pr ^ENodeBFunction=1$', 'if $nr_of_mos > 0', F'    set ENodeBFunction=1$ eranVlanPortRef {vlan_ldn}',
+                          '    ## Elastic RAN feature', '    set SystemFunctions=1,Lm=1,FeatureState=CXC4012034$ featureState 1', 'fi', ''])
+        if len(lines) > 0: lines = ['####:----------------> ERAN VlanPort (eranVlanPortRef) <----------------:####'] + lines + ['']
         return lines
 
     def eutra_network(self):
@@ -45,6 +67,9 @@ class lte_03_eNodeBMOs_mos(tmo_xml_base):
             if df_enx.loc[df_enx.xid == xid].shape[0] > 0:
                 row_ext_enb = df_enx.loc[df_enx.xid == xid].iloc[0]
                 temp_dict = self.update_db_with_mo_for_siteid_and_fdn('ExternalENodeBFunction', row_ext_enb.postsite, row_ext_enb.fdn)
+                # 17-Dec-2026 | Asked by: Suresh Uniyal (UST), 7WAS182A | Changed by: Vinay Gupta
+                # eranVlanPortRef kept as DCGK if its VlanPort can be created in eran_vlan(), else dropped. Revert: remove the line below.
+                self.eran_vlan_ref_check(temp_dict, row_ext_enb.postsite)
                 temp_dict.update({'externalENodeBFunctionId': row_ext_enb.xid,
                                   'eNBId': row_ext_enb.enbid,
                                   'eNodeBPlmnId': row_ext_enb.plmn})
