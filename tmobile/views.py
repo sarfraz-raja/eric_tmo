@@ -14,6 +14,7 @@ from django.urls import reverse
 
 from .models import Software, Client, ScriptJob, MoAttribute
 from .tmobile_jobs import tmobile_job
+from .tmo_ix.test_features import features_in_test
 from . import csv_xml_convert as cxc
 
 CONVERT_MAX_UPLOAD = 50 * 1024 * 1024
@@ -30,7 +31,8 @@ def check_convert_group(user):
 
 @login_required(login_url='/')
 @user_passes_test(check_user_group, login_url='/')
-def script_tmobile(request):
+def script_tmobile(request, test_mode=False):
+    # 16-Dec-2026 test_mode=True -> sidebar 'Test Script' (/T-Mobile/script-test/): features under test run (tmo_ix/test_features.py)
     if request.method == 'POST':
         sites = re.sub('[^a-zA-Z0-9_-]', '', request.POST.get('siteid'))
         # cname = request.POST.get('cname')
@@ -47,7 +49,8 @@ def script_tmobile(request):
         curr_dt = datetime.now().strftime('%Y%m%d%H%M%S')
         base_dir, zip_file = save_file(request, 'software_log', curr_dt, location=sites, activity='tmobile')
         base_dir, cix_file = save_file(request, 'ciqfile', curr_dt, location=sites, activity='tmobile')
-        tmobile_job(script_job_id=script_job.id, cix_file=cix_file, zip_file=zip_file, base_dir=base_dir, sites=sites, debug=debug, debug_local=debug_local)
+        tmobile_job(script_job_id=script_job.id, cix_file=cix_file, zip_file=zip_file, base_dir=base_dir, sites=sites, debug=debug, debug_local=debug_local,
+                    test_mode=test_mode)
         return HttpResponseRedirect('/T-Mobile/sitelist/')
     else:
         client_tmo = {}
@@ -58,7 +61,7 @@ def script_tmobile(request):
             for col in row:
                 t[col] = t.get(col, {})
                 t = t[col]
-    return render(request, 'script_tmobile.html', {'customer1': client_tmo})
+    return render(request, 'script_tmobile.html', {'customer1': client_tmo, 'test_mode': test_mode, 'test_features': features_in_test() if test_mode else []})
 
 
 @login_required(login_url='/')

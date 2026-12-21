@@ -81,6 +81,9 @@ def load_software():
 def load_customer():
     table_name = 'Client'
     df = dataprocess_form_excell(table_name)
+    if len(df.index) == 0:  # 16-Dec-2026 Vinay Gupta: sheet not in workbook (e.g. only baseline sheets uploaded) -> skip
+        custom_log_db.log.info(F'--------------> No Data for {table_name} <--------------')
+        return
     df = df.loc[(~((df.mname == 'nan') | (df.mname.isna()) | (df.software == 'nan') | (df.software.isna()) |
                    (df.mmepool == 'nan') | (df.mmepool.isna()) |
                    (df.amfpool == 'nan') | (df.amfpool.isna())))]
@@ -103,6 +106,9 @@ def load_customer():
 def load_morelation():
     table_name = 'MoRelation'
     df = dataprocess_form_excell(table_name)
+    if len(df.index) == 0:  # 16-Dec-2026 Vinay Gupta: sheet not in workbook (e.g. only baseline sheets uploaded) -> skip
+        custom_log_db.log.info(F'--------------> No Data for {table_name} <--------------')
+        return
     df = df.loc[(~((df.parent == 'nan') | (df.parent.isna()) | (df.child == 'nan') | (df.child.isna()) | (df.tag == 'nan') | (df.tag.isna())))]
     if len(df.index) > 0:
         df = df[['parent', 'child', 'tag']].drop_duplicates()
@@ -120,6 +126,9 @@ def load_morelation():
 def load_moattribute():
     table_name = 'MoAttribute'
     df = dataprocess_form_excell(table_name)
+    if len(df.index) == 0:  # 16-Dec-2026 Vinay Gupta: sheet not in workbook (e.g. only baseline sheets uploaded) -> skip
+        custom_log_db.log.info(F'--------------> No Data for {table_name} <--------------')
+        return
     df = df.loc[(~((df.moc == 'nan') | (df.moc.isna()) | (df.attribute == 'nan') | (df.attribute.isna())))]
     if len(df.index) > 0:
         df = df[['moc', 'attribute']]
@@ -138,6 +147,9 @@ def load_moattribute():
 def load_moname_modetail():
     table_name = 'MOC'
     df_moc = dataprocess_form_excell(table_name)
+    if len(df_moc.index) == 0:  # 16-Dec-2026 Vinay Gupta: sheet not in workbook (e.g. only baseline sheets uploaded) -> skip
+        custom_log_db.log.info(F'--------------> No Data for {table_name} <--------------')
+        return
     df_moc = df_moc.loc[(~((df_moc.motype == 'nan') | (df_moc.moc == 'nan') | (df_moc.parameter == 'nan') |
                            (df_moc.motype.isna()) | (df_moc.moc.isna()) | (df_moc.parameter.isna())))]
     if len(df_moc.index) > 0:
@@ -174,6 +186,33 @@ def load_moname_modetail():
     else: custom_log_db.log.info(F'--------------> No Data for MoName, MoDetail <--------------')
 
 
+# 16-Dec-2026 | Asked by: Sarfraz A. Raja / Sawan Gupta (UST) - LTE baseline sheets | Changed by: Vinay Gupta
+# Sheets 'condition_defination' + 'condition_parameters': rows of this software are replaced by the sheet (only if the sheet is present).
+# TO REVERT: remove this function and its call in dbupdate_tmobile().
+@transaction.atomic
+def load_baseline_sheet():
+    from tmobile.models import BaselineCondition, BaselineParameter
+    from tmobile.tmo_ix.tmo_baseline_sheet import check_rows
+    clean = lambda v: '' if str(v).strip() in ['nan', 'None', 'NaT'] else str(v).strip()
+    for table_name, model, cols in [('condition_defination', BaselineCondition, ['condition', 'moc']),
+                                    ('condition_parameters', BaselineParameter, ['condition', 'moc', 'parameter_name', 'parameter_value', 'Remark'])]:
+        df = dataprocess_form_excell(table_name)
+        if len(df.index) == 0:
+            custom_log_db.log.info(F'--------------> No Data for {table_name} <--------------')
+            continue
+        df = df.loc[(df.Config_Id == sw_name) & ~(df.condition.isin(['nan', ''])) & ~(df.moc.isin(['nan', '']))]
+        model.objects.filter(software=sw).delete()
+        objs = []
+        for _, row in df.iterrows():
+            o_d = {'software': sw, 'condition': clean(row.condition), 'moc': clean(row.moc)}
+            if model is BaselineParameter:
+                o_d |= {'parameter': clean(row.parameter_name), 'value': clean(row.parameter_value), 'remark': clean(row.get('Remark', ''))}
+            objs.append(model(**o_d))
+        model.objects.bulk_create(objs)
+        custom_log_db.log.info(F'{table_name} Updated Complete!!! rows: {len(objs)}')
+    for msg in check_rows(sw): custom_log_db.log.info(F'Baseline sheet row skipped --> {msg}')
+
+
 def dataprocess_form_excell(sheets_name):
     df_sheet = pd.DataFrame([])
     if sheets_name in pd_sheets.sheet_names:
@@ -201,6 +240,7 @@ def dbupdate_tmobile(db_update_file, custom_log_defined):
         load_morelation()
         load_moattribute()
         load_moname_modetail()
+        load_baseline_sheet()
         return True
     except all:
         return False

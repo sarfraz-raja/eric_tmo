@@ -24,3 +24,7 @@ admin.site.register(MoDetail)
 admin.site.register(MoRelation)
 admin.site.register(MoAttribute)
 admin.site.register(ScriptJob)
+
+# 16-Dec-2026 | LTE baseline sheet tables (Vinay Gupta). TO REVERT: remove the two lines below.
+from .models import BaselineCondition, BaselineParameter
+admin.site.register([BaselineCondition, BaselineParameter])

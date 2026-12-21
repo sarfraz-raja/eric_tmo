@@ -151,6 +151,36 @@ class MoDetail(models.Model):
         verbose_name = 'MoDetail'
 
 
+# 16-Dec-2026 | Asked by: Sarfraz A. Raja / Sawan Gupta (UST) - LTE baseline from sheet | Changed by: Vinay Gupta
+# Rows of sheets 'condition_defination' and 'condition_parameters' (DB Update workbook), used by tmo_ix/tmo_baseline_sheet.py.
+# TO REVERT: remove these two models + migration 0006 (no other table depends on them).
+class BaselineCondition(models.Model):
+    software = models.ForeignKey(Software, on_delete=models.CASCADE)
+    condition = models.CharField(max_length=500, blank=False)
+    moc = models.CharField(max_length=100, blank=False)
+
+    def __str__(self): return F'{self.software.swname}  {self.condition}  {self.moc}'
+
+    class Meta:
+        db_table = 'tmobile_baselinecondition'
+        verbose_name = 'BaselineCondition'
+
+
+class BaselineParameter(models.Model):
+    software = models.ForeignKey(Software, on_delete=models.CASCADE)
+    condition = models.CharField(max_length=500, blank=False)
+    moc = models.CharField(max_length=100, blank=False)
+    parameter = models.CharField(max_length=200, blank=True, default='')
+    value = models.CharField(max_length=2000, blank=True, default='')
+    remark = models.CharField(max_length=1000, blank=True, default='')
+
+    def __str__(self): return F'{self.software.swname}  {self.condition}  {self.moc}  {self.parameter}  {self.value}'
+
+    class Meta:
+        db_table = 'tmobile_baselineparameter'
+        verbose_name = 'BaselineParameter'
+
+
 class ScriptJob(models.Model):
     client = models.ForeignKey(Client, on_delete=models.CASCADE)
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='tmobile_scriptjob')

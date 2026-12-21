@@ -20,13 +20,15 @@ class tmo_xml_mos_model:
     XC_DELETE = '__XC_DELETE__'
     # mandatory references, must stay in the create rpc of the MO
     KEEP_REF = {('BWPSetCfg', 'bWPDlRef'), ('BWPSetCfg', 'bWPUlRef')}
+    MODEL_DATA = 'gnbdata'      # node data with BBChange (DCGK used only when BB is same)
 
     # ---------------- node model ----------------
     def model_init(self, skip_files=()):
         self.model, self.model_fdn = {}, {}
         self.ops, self.op_group, self.del_ops, self.unset_ops, self.deleted = {}, {}, [], {}, set()
         site = self.usid.sites.get(F'site_{self.node}')
-        if site is not None and not self.gnbdata.get('BBChange', True):
+        # 16-Dec-2026 | Changed by: Vinay Gupta | MODEL_DATA: 'gnbdata' (NR scripts) / 'enbdata' (lte_09_BaseLine_xml)
+        if site is not None and not getattr(self, self.MODEL_DATA).get('BBChange', True):
             self.model_site = site
             for fdn in site.mo_list:
                 ldn = re.sub(r'^.*?ManagedElement=[^,]+,?', '', fdn)
@@ -40,10 +42,10 @@ class tmo_xml_mos_model:
                     for me in doc.getElementsByTagName('ManagedElement'): self._model_walk(me, '')
             except Exception as e:
                 self.usid.log.info(F'{self.__class__.__name__} {self.node}: node model skip {os.path.basename(f)} ({e})')
-        self._model_mos_features()
+        self._model_mos_features(skip_files)
         self.model_initial = self.model_ldns()
 
-    def _model_mos_features(self) -> None:
+    def _model_mos_features(self, skip_files=()) -> None:
         """
         24-Nov-2026 | Changed by: Vinay Gupta (UST review on UP30976A)
         MOS scripts already written for this node in this job (e.g. nr_09a) run before this script on the node.
@@ -51,6 +53,7 @@ class tmo_xml_mos_model:
         to the model, so feature checks (e.g. NR Capacity Boost, CXC4012510) give the same result as the MOS.
         """
         for f in sorted(glob.glob(os.path.join(self.usid.base_dir, '02_REMOTE', self.node, '*.mos'))):
+            if os.path.basename(f).split(F'_{self.node}')[0] in skip_files: continue   # 16-Dec-2026 Vinay Gupta: own MOS (lte_09_BaseLine_xml)
             try:
                 depth = 0
                 for line in open(f, encoding='utf-8', errors='replace'):
