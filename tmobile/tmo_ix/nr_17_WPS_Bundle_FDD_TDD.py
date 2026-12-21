@@ -944,6 +944,8 @@ hget ,BarringGroup
 hget ,UeAdmissionGroupDefinition
 
 """]
+        # 21-Dec-2026 Vinay Gupta (Sarfraz A. Raja): MOS sNSSAIList keeps DCGK SDs, only adds SD_7001. Remove to revert
+        self.script_list = [self.snssai_mos(_) for _ in self.script_list]
 
         # 30-Nov-2026 (Amit Kumar, UST): XML from the same MOS logic, checks done on the node model (see xml_wps_settings)
         # MOS exits on SW older than 24Q2 -> MOS kept as before
@@ -1082,6 +1084,7 @@ hget ,UeAdmissionGroupDefinition
         # SD_7001 to NRCellDU and CUUP (sNSSAIList)
         snssai = [{'sd': sd, 'sst': '1'} for sd in ['16777215', '1000', '1001', '2000', '3000', '3001', '3002', '4000', '5000', '5001', '5002',
                                                     '6000', '6001', '7000', '7001', '8000', '8001', '9000', '9001', '9002', '10000']]
+        snssai = self.snssai_merge(self.dcgk_snssai(self.node), snssai)  # 21-Dec-2026 Vinay Gupta: keep DCGK SDs (Sarfraz A. Raja), remove to revert
         self.x_set_all(r'GNBDUFunction=1,NRCellDU=', 'NRCellDU', {'sNSSAIList': snssai})
         self.x_set(cuup, {'sNSSAIList': snssai})
 

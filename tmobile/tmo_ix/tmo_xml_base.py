@@ -341,6 +341,44 @@ class tmo_xml_base:
         for key in ret_dict: ret_dict[key] = mo_data.get(key, ret_dict[key])
         return ret_dict
 
+    # 21-Dec-2026 | Asked by: Kummara Raghuram (UST) 3ESA429B nr_04 sNSSAIList error, Sarfraz A. Raja: "take it from DCGK" | Changed by: Vinay Gupta
+    # Node rule: all NRCellDU with same PLMN + nRTAC must have the same sNSSAIList. Live nodes have 31 SD, MOC sheet / baseline 19-21.
+    # dcgk_snssai: list of the node in DCGK -> NRCellDU with same TAC, else GNBCUUPFunction, else [] (node not in DCGK).
+    # snssai_merge: DCGK list + SDs the script must add (nothing removed), sorted as on node (16777215 first).
+    # snssai_mos: same for the MOS 'set1 ... sNSSAIList' lines.
+    # TO REVERT: remove these 4 functions and their calls in nr_04_NRCell.py, nr_09a_BaseLine.py, nr_17_WPS_Bundle_FDD_TDD.py
+    @staticmethod
+    def snssai_norm(value) -> list:
+        if not isinstance(value, list): return []
+        return [{'sd': str(_.get('sd')), 'sst': str(_.get('sst'))} for _ in value if isinstance(_, dict) and _.get('sd') is not None]
+
+    def dcgk_snssai(self, site: str, tac=None) -> list:
+        site_obj = self.usid.sites.get(F'site_{site}')
+        if not site_obj: return []
+        if tac is not None:
+            for mo in site_obj.find_mo_ending_with_parent_str('NRCellDU'):
+                data = site_obj.site_extract_data(mo)
+                if str(data.get('nRTAC')) == str(tac) and self.snssai_norm(data.get('sNSSAIList')): return self.snssai_norm(data.get('sNSSAIList'))
+        for mo in site_obj.find_mos_with_end_moc(moc='GNBCUUPFunction'):
+            if self.snssai_norm(site_obj.site_extract_data(mo).get('sNSSAIList')): return self.snssai_norm(site_obj.site_extract_data(mo).get('sNSSAIList'))
+        return []
+
+    def snssai_merge(self, dcgk: list, required: list) -> list:
+        out = list(dcgk)
+        for _ in self.snssai_norm(required):
+            if (_['sd'], _['sst']) not in [(x['sd'], x['sst']) for x in out]: out.append(_)
+        return sorted(out, key=lambda x: (x['sd'] != '16777215', int(x['sd']) if x['sd'].isdigit() else 0, x['sst']))
+
+    def snssai_mos(self, text):
+        # MOS 'set1 NRCellDU|GNBCUUPFunction=1 sNSSAIList sd=..,sst=..; ...' -> DCGK list of this node + the SDs of the line
+        dcgk = self.dcgk_snssai(self.node) if isinstance(text, str) and 'sNSSAIList' in text else []
+        if not dcgk: return text
+
+        def fix(m):
+            req = [dict(p.strip().split('=', 1) for p in item.split(',') if '=' in p) for item in m.group(2).split(';') if item.strip()]
+            return m.group(1) + '; '.join(F"sd={_['sd']},sst={_['sst']}" for _ in self.snssai_merge(dcgk, req))
+        return re.sub(r'^(set1 (?:NRCellDU|GNBCUUPFunction=1) sNSSAIList )(.*?)\s*$', fix, text, flags=re.M)
+
     # 17-Dec-2026 | Asked by: Suresh Uniyal (UST), 7WAS182A eranVlanPortRef missing in lte_03 | Changed by: Vinay Gupta
     # ERAN chain for an ExternalENodeBFunction eranVlanPortRef, parent first: [(moc, ldn, attrs)].
     # VlanPort from DCGK; EthernetPort/TnPort from CIQ BBId/IDLE, same values as C07_nr_20_lte_20_Idle (new BB TnPort can differ from DCGK).

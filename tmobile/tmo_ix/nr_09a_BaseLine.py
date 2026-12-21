@@ -20,6 +20,8 @@ class nr_09a_BaseLine(tmo_xml_base):
         self.script_list += self.get_unlock_cells()
         if len(self.script_list) > 0:
             self.script_list = self.activity_check('Pre') + self.script_list + self.activity_check('Post')
+        # 21-Dec-2026 Vinay Gupta (Sarfraz A. Raja): sNSSAIList keeps DCGK SDs, only adds SD_1001. Remove to revert
+        self.script_list = [self.snssai_mos(_) for _ in self.script_list]
 
     def bl_start(self):
         return [

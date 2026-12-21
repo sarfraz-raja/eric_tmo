@@ -229,6 +229,12 @@ class nr_04_NRCell(tmo_xml_base):
                     temp_dict['energyOptSymAllocRef'] = 'GNBDUFunction=1,EnergyEfficiency=1,EnergyOptSymAlloc=Default'
                 elif row.postcell[0] in ['I', 'J', 'K'] or int(row.bschannelbwdl) >= 10:
                     temp_dict['energyOptSymAllocRef'] = 'GNBDUFunction=1,EnergyEfficiency=1,EnergyOptSymAlloc=EOSyA'
+            # 21-Dec-2026 | Kummara Raghuram (UST) 3ESA429B, Sarfraz A. Raja: sNSSAIList from DCGK | Changed by: Vinay Gupta
+            # same TAC cell / CUUP on this node, else old cell (moved cell), else MOC sheet. TO REVERT: remove these lines
+            snssai = self.dcgk_snssai(row.postsite, row.nrtac)
+            if not snssai and row.presite and row.fdn and self.usid.sites.get(F'site_{row.presite}'):
+                snssai = self.snssai_norm(self.usid.sites.get(F'site_{row.presite}').site_extract_data(row.fdn).get('sNSSAIList'))
+            if snssai: temp_dict['sNSSAIList'] = snssai
 
             lines.extend(self.add_mo(temp_dict, 'NRCellDU',
                                                           F'GNBDUFunction=1,NRCellDU={row.postcell}'))
