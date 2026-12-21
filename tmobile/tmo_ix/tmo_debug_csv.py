@@ -65,6 +65,66 @@ def write_rows(script, path: str, rows: list) -> None:
         writer = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction='ignore')
         writer.writeheader()
         for row in rows: writer.writerow({**row, 'file': rel_file})
+    add_audit_rows(script, rel_file, rows)  # 21-Dec-2026 Vinay Gupta: rows for the one audit CSV, remove to revert
+
+
+# 21-Dec-2026 | Asked by: Sarfraz A. Raja | Changed by: Vinay Gupta
+# One audit CSV per job (Debug ON), in the zip root: every parameter of every script file, where it came from, and which value is
+# final on the node when the same parameter is set in more files (file order = script run order of the job).
+# BACKUP_SCRIPT files are not in it (mos copy of the xml, not run on node). RADIO_CUTOVER rows are in it but not used for the final value.
+# TO REVERT: remove AUDIT_* / add_audit_rows / audit_mo / write_audit_csv, the add_audit_rows line above and the write_audit_csv call in tmobile_jobs.py
+AUDIT_FILE = '0_Audit_Report.csv'
+AUDIT_COLUMNS = ['seq', 'node', 'file', 'script', 'message_id', 'mo_name', 'moc', 'parameter_name', 'operator', 'parameter_value',
+                 'is_final', 'final_value', 'final_file', 'set_count', 'set_history', 'source', 'source_method', 'value_file',
+                 'db_value', 'dcgk_value', 'backupflag', 'mom_flags', 'takes_effect', 'remark']
+AUDIT_SET = ['crn', 'cr', 'set', 'mset', 'rset', 'lset', 'lmset']
+AUDIT_DEL = ['del', 'rdel', 'ldel', 'lrdel']
+
+
+def add_audit_rows(script, rel_file: str, rows: list) -> None:
+    if 'BACKUP_SCRIPT' in rel_file.split('/'): return
+    audit = script.usid.__dict__.setdefault('audit_rows', [])
+    for row in rows: audit.append({**row, 'file': rel_file, 'seq': len(audit) + 1})
+
+
+def audit_mo(mo: str) -> str:
+    # 'X=1,Y=2$' in mos is the same MO as 'X=1,Y=2' in xml
+    return mo[:-1] if mo.endswith('$') and not any(_ in mo for _ in ['^', '.*', '|']) else mo
+
+
+def write_audit_csv(usid) -> None:
+    try:
+        rows = getattr(usid, 'audit_rows', [])
+        if not rows: return
+        sets, dels = {}, {}
+        for r in rows:
+            op, para = r.get('operator', ''), r.get('parameter_name', '')
+            r['_key'] = (r.get('node'), audit_mo(r.get('mo_name', '')), para)
+            if 'RADIO_CUTOVER' in r['file'].split('/'):  # per cell cutover procedure, not in the normal run order
+                r['is_final'] = 'n/a (radio cutover script)'
+            elif op in AUDIT_DEL: dels.setdefault(r.get('node'), []).append((r['seq'], r['_key'][1], r['file']))
+            elif op in AUDIT_SET and para and r.get('in_script') != 'no' and not str(r.get('source', '')).startswith('Script (MO id'):
+                sets.setdefault(r['_key'], []).append(r)
+        final, set_seqs = {}, {_['seq'] for s_rows in sets.values() for _ in s_rows}
+        for key, s_rows in sets.items():
+            last = s_rows[-1]
+            gone = [d for d in dels.get(key[0], []) if d[0] > last['seq'] and (key[1] == d[1] or key[1].startswith(d[1] + ','))]
+            if gone: final[key] = (None, 'MO deleted', gone[-1][2])
+            else: final[key] = (last['seq'], last.get('parameter_value', ''), last['file'])
+            history = ' | '.join(F'{_["file"]}: {_.get("parameter_value", "")}' for _ in s_rows) if len(s_rows) > 1 else ''
+            final[key] += (len(s_rows), history)
+        with open(os.path.join(usid.base_dir, AUDIT_FILE), 'w', newline='', encoding='utf-8-sig') as f:
+            writer = csv.DictWriter(f, fieldnames=AUDIT_COLUMNS, extrasaction='ignore')
+            writer.writeheader()
+            for r in rows:
+                fin = final.get(r['_key'])
+                if fin and r['seq'] in set_seqs:
+                    is_final = 'yes' if fin[0] == r['seq'] else ('no (MO deleted later)' if fin[0] is None else 'no (set again later)')
+                    r.update({'is_final': is_final, 'final_value': fin[1], 'final_file': fin[2], 'set_count': fin[3], 'set_history': fin[4]})
+                writer.writerow(r)
+        usid.log.info(F'Audit CSV: {AUDIT_FILE} ({len(rows)} rows)')
+    except Exception as e:
+        usid.log.info(F'Audit CSV not created: {e}')
 
 
 def get_cache(script) -> dict: return script.usid.__dict__.setdefault('csv_cache', {})

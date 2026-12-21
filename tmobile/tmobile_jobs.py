@@ -6,7 +6,7 @@ from django.conf import settings
 from common_func.custom_log import Custom_Log
 from tmobile.models import ScriptJob
 from tmobile.tmo_ix.tmo_usid_data import tmo_usid_data
-from tmobile.tmo_ix.tmo_debug_csv import files_snapshot, write_debug_csv
+from tmobile.tmo_ix.tmo_debug_csv import files_snapshot, write_debug_csv, write_audit_csv
 
 
 def tmobile_job(script_job_id, cix_file, zip_file, base_dir, sites, debug=False, debug_local=False):
@@ -43,6 +43,7 @@ def tmobile_job(script_job_id, cix_file, zip_file, base_dir, sites, debug=False,
                 self = getattr(importlib.import_module(F'tmobile.tmo_ix.{module}'), module)(usid=usid, node=node)
                 self.run()
                 if debug: write_debug_csv(self, files_before)
+        if debug: write_audit_csv(usid)  # 21-Dec-2026 Vinay Gupta: one audit CSV for the job, remove to revert
         log.info(F'Job completed for T-Mobile Site : {sites}, Status: Successful!!!')
         script_job.status = 'Completed'
     except:
