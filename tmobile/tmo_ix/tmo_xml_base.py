@@ -379,6 +379,68 @@ class tmo_xml_base:
             return m.group(1) + '; '.join(F"sd={_['sd']},sst={_['sst']}" for _ in self.snssai_merge(dcgk, req))
         return re.sub(r'^(set1 (?:NRCellDU|GNBCUUPFunction=1) sNSSAIList )(.*?)\s*$', fix, text, flags=re.M)
 
+    # 21-Dec-2026 | Asked by: Sawan Gupta (UST) A02865C "Mismatch parameter from dcgk and our tool output",
+    #               Sarfraz A. Raja: value_source column in MOC sheet | Changed by: Vinay Gupta
+    # MOC sheet column value_source (DB MoDetail.value_source) says where the script takes a parameter value from:
+    #   blank = as before | moc = MOC sheet value (also over code hardcode) | dcgk = old cell in DCGK | skip = not set (node default)
+    #   ciq:<column> = CIQ column of the cell row | baseline / file:<name> / script:<name> = not ready yet (warning in log, next one used)
+    #   comma = fallback order, e.g. 'dcgk,moc'. Nothing found -> value as before. Lock/bar/reserve are never changed.
+    # Used now in nr_04_NRCell (NRCellDU, NRCellCU), lte_05_CellMOs + lte_05_CellMOs_mos (EUtranCellFDD/TDD, 23-Dec-2026).
+    # TO REVERT: remove these 3 functions and their calls in nr_04_NRCell.py, lte_05_CellMOs.py, lte_05_CellMOs_mos.py
+    VALUE_SOURCE_PROTECTED = ['administrativeState', 'cellBarred', 'cellReservedForOperator']
+
+    def get_db_value_source(self, moc: str, moid: str = '') -> dict:
+        mos = list(self.MoName.objects.filter(moc=moc, software=self.usid.client.software, motype=self.motype))
+        mo = next((_ for _ in mos if _.moid == moid), mos[-1] if mos else None)  # same MO as get_mo_attributes
+        if mo is None: return {}
+        qs = mo.modetail_set.filter(Q(flag=True) & (Q(bbversion='') | Q(bbversion__contains=self.bbversion))).exclude(value_source='').values('parameter', 'value', 'value_source')
+        return {self.lower_first_char(_['parameter']): (_['value_source'], json.loads(_['value']) if _['value'] else '') for _ in qs}
+
+    def value_source_warn(self, text: str) -> None:
+        warned = self.usid.__dict__.setdefault('value_source_warned', set())
+        if text not in warned:
+            warned.add(text)
+            self.usid.log.info(F'WARNING value_source: {text}')
+
+    def apply_value_source(self, temp_dict: dict, moc: str, ldn: str, pre_site: str = None, pre_fdn: str = None, row=None) -> dict:
+        rules = self.get_db_value_source(moc)
+        if not rules: return temp_dict
+        csv_src = self.__dict__.setdefault('csv_value_source', {})
+        dcgk = None
+        for para, (rule, db_val) in rules.items():
+            if para in self.VALUE_SOURCE_PROTECTED or para.lower() == self.get_moc_id(moc).lower(): continue
+            for src in [_.strip() for _ in str(rule).split(',') if _.strip()]:
+                kind, _, detail = src.partition(':')
+                kind = kind.lower()
+                if kind == 'skip':
+                    temp_dict.pop(para, None)
+                    break
+                if kind == 'moc':
+                    temp_dict[para] = db_val
+                    csv_src[(ldn, para)] = ('MOC (value_source)', None, None)
+                    break
+                if kind == 'dcgk':
+                    if dcgk is None:
+                        site_obj = self.usid.sites.get(F'site_{pre_site}') if pre_site and pre_fdn else None
+                        dcgk = site_obj.site_extract_data(pre_fdn) if site_obj else {}
+                    if dcgk.get(para) not in [None, '']:
+                        temp_dict[para] = dcgk[para]
+                        csv_src[(ldn, para)] = ('DCGK (value_source)', pre_site, dcgk[para])
+                        break
+                    continue
+                if kind == 'ciq':
+                    cols = {re.sub(r'[^a-z0-9]', '', str(k).lower()): v for k, v in (row.items() if row is not None else [])}
+                    val = cols.get(re.sub(r'[^a-z0-9]', '', detail.lower()))
+                    if val is not None and str(val) not in ['', 'nan', 'None']:
+                        temp_dict[para] = str(val)
+                        csv_src[(ldn, para)] = (F'CIQ {detail} (value_source)', None, None)
+                        break
+                    if detail.lower() and re.sub(r'[^a-z0-9]', '', detail.lower()) not in cols: self.value_source_warn(F'{moc} {para}: CIQ column "{detail}" not found')
+                    continue
+                if kind in ['baseline', 'file', 'script']: self.value_source_warn(F'{moc} {para}: "{src}" not available yet, next source / as before used')
+                else: self.value_source_warn(F'{moc} {para}: unknown "{src}", ignored')
+        return temp_dict
+
     # 17-Dec-2026 | Asked by: Suresh Uniyal (UST), 7WAS182A eranVlanPortRef missing in lte_03 | Changed by: Vinay Gupta
     # ERAN chain for an ExternalENodeBFunction eranVlanPortRef, parent first: [(moc, ldn, attrs)].
     # VlanPort from DCGK; EthernetPort/TnPort from CIQ BBId/IDLE, same values as C07_nr_20_lte_20_Idle (new BB TnPort can differ from DCGK).

@@ -387,10 +387,13 @@ def derived_rows(script, entries: list, fmt: str) -> list:
         if mo not in mo_cache:
             motype, db_params = db_lookup(script, mo) if not pattern else (None, {})
             cls = mom_class(script, moc, motype)
-            dcgk = site_dcgk.get(mo, {}) if not pattern else {}
+            # 21-Dec-2026 | Sawan Gupta (UST) A02865C: moved cell -> DCGK of the old node / old cell (script.csv_dcgk_map, set in nr_04) | Changed by: Vinay Gupta
+            pre = getattr(script, 'csv_dcgk_map', {}).get(mo)
+            dcgk_site = pre[0] if pre else script.node
+            dcgk = (dcgk_index(script, pre[0]).get(pre[1], {}) if pre else site_dcgk.get(mo, {})) if not pattern else {}
             mo_cache[mo] = (motype, db_params, cls, dcgk, flat_map(script, db_params) if fmt == 'xml' else {},
-                            flat_map(script, dcgk) if fmt == 'xml' else {})
-        motype, db_params, cls, dcgk, db_flat, dcgk_flat = mo_cache[mo]
+                            flat_map(script, dcgk) if fmt == 'xml' else {}, dcgk_site)
+        motype, db_params, cls, dcgk, db_flat, dcgk_flat, dcgk_site = mo_cache[mo]
         flags, takes_effect = cls[1].get(key, ([], '')) if cls else ([], '')
         remark, read_cmd = [], op in MOS_READ
         if fmt == 'xml':
@@ -406,13 +409,17 @@ def derived_rows(script, entries: list, fmt: str) -> list:
         elif key in dcgk and dcgk_val == val: source = 'DCGK'
         elif key in db_params and db_val == val: source = 'MOC'
         else: source = 'Script (CIQ / calculated)'
+        method = 'derived (value match)'
+        # 21-Dec-2026 | value_source (MOC sheet) used by the script -> exact source | Changed by: Vinay Gupta
+        vs = getattr(script, 'csv_value_source', {}).get((mo, key)) if not read_cmd else None
+        if vs: source, method = vs[0], 'exact (value_source)'
         if pattern: remark.append('MO pattern, applies to all matching MOs')
         if source == 'DCGK' and db_val not in ['', val]: remark.append('DCGK value differs from MOC')
         if val == '' and op in ['crn', 'set', 'mset', 'rset', 'lset', ''] and para: remark.append('empty value')
         if not read_cmd and para and not pattern and operator in ['crn', 'set', 'rset', 'mset', 'ld']: remark += mom_remarks(script, cls, key, flags)
         rows.append({'node': script.node, 'script': script.__class__.__name__, 'message_id': msg_id[0] if msg_id else '', 'mo_name': mo_name, 'moc': moc, 'parameter_name': para,
-                     'operator': operator, 'parameter_value': val, 'in_script': 'yes', 'source': source, 'source_method': 'derived (value match)',
-                     'value_file': value_file(script, source if 'Script' not in source else '', script.node),
+                     'operator': operator, 'parameter_value': val, 'in_script': 'yes', 'source': source, 'source_method': method,
+                     'value_file': value_file(script, source if 'Script' not in source else '', dcgk_site),
                      'db_value': db_val, 'dcgk_value': dcgk_val, 'backupflag': bf_text(db_params[key][1]) if key in db_params else '',
                      'mom_flags': ';'.join(flags), 'takes_effect': takes_effect, 'mom_file': mom_file(script, cls, key), 'remark': '; '.join(remark)})
     return rows

@@ -17,6 +17,8 @@ custom_log_db = Custom_Log(log_file=os.path.join(settings.MEDIA_ROOT, 'dbupdate'
 
 sw = Software()
 pd_sheets = None
+# 21-Dec-2026 | value_source types known to the scripts (tmo_xml_base.apply_value_source) | Changed by: Vinay Gupta
+VALUE_SOURCE_TYPES = ['moc', 'dcgk', 'skip', 'ciq', 'baseline', 'file', 'script']
 sw_name = 'test'
 
 
@@ -142,13 +144,21 @@ def load_moname_modetail():
                            (df_moc.motype.isna()) | (df_moc.moc.isna()) | (df_moc.parameter.isna())))]
     if len(df_moc.index) > 0:
         if 'backupflag' not in df_moc.columns: df_moc['backupflag'] = 'nan'
-        df_moc = df_moc[['motype', 'moc', 'moid', 'parameter', 'value', 'bbversion', 'flag', 'backupflag']]
+        # 21-Dec-2026 | Sawan Gupta (UST) A02865C DCGK mismatch, Sarfraz A. Raja: value_source column | Changed by: Vinay Gupta
+        # column missing in the Excel -> DB value_source is not touched. TO REVERT: remove has_vs lines below
+        has_vs = 'value_source' in df_moc.columns
+        if not has_vs: df_moc['value_source'] = ''
+        df_moc = df_moc[['motype', 'moc', 'moid', 'parameter', 'value', 'bbversion', 'flag', 'backupflag', 'value_source']]
         df_moc.replace({'': '""', 'nan': '""'}, inplace=True)
         df_moc['moid'] = df_moc.moid.replace({'nan': '', None: '', '""': '', 'None': '', '[]': '', '{}': ''})
         df_moc['flag'] = df_moc.flag.str.lower().replace({'true': True, 'false': False})
         df_moc['bbversion'] = df_moc.bbversion.str.upper().replace({'""': '', 'nan': ''})
         df_moc['backupflag'] = df_moc.backupflag.str.lower().map({'true': True, 'false': False})
         df_moc['backupflag'] = df_moc.backupflag.astype(object).where(df_moc.backupflag.notna(), None)
+        df_moc['value_source'] = df_moc.value_source.replace({'""': '', 'nan': '', 'None': ''}).str.replace(' ', '')
+        for idx, row in df_moc.loc[df_moc.value_source != ''].iterrows():
+            bad = [src for src in row.value_source.split(',') if src and src.split(':')[0].lower() not in VALUE_SOURCE_TYPES]
+            if bad: custom_log_db.log.info(F'WARNING value_source not known {bad} -> ignored by script: {row.moc} {row.parameter} "{row.value_source}"')
         df_moc['software'] = sw
         # MoName
         df = df_moc[['software', 'motype', 'moc', 'moid']].drop_duplicates()
@@ -164,10 +174,10 @@ def load_moname_modetail():
         if len(df_moc.index) > 0:
             for index, row in df_moc.iterrows():
                 mo = MoName.objects.get(software=row.software, motype=row.motype, moc=row.moc, moid=row.moid)
-                obj, created = MoDetail.objects.update_or_create(
-                    mo=mo, parameter=row.parameter, defaults={'mo': mo, 'parameter': row.parameter, 'value': row.value,
-                                                              'bbversion': row.bbversion, 'flag': row.flag,
-                                                              'backupflag': row.backupflag})
+                defaults = {'mo': mo, 'parameter': row.parameter, 'value': row.value, 'bbversion': row.bbversion, 'flag': row.flag,
+                            'backupflag': row.backupflag}
+                if has_vs: defaults['value_source'] = row.value_source
+                obj, created = MoDetail.objects.update_or_create(mo=mo, parameter=row.parameter, defaults=defaults)
                 custom_log_db.log.info(F'MoDetail--{table_name}--{created}---{obj}')
             custom_log_db.log.info(F'MoDetail Updated Complete!!!')
         else: custom_log_db.log.info(F'--------------> No Data for MoDetail <--------------')
