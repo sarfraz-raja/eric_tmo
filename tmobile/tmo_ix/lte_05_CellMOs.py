@@ -93,6 +93,12 @@ class lte_05_CellMOs(tmo_xml_base):
                         'eutranCellRef': F'ENodeBFunction=1,EUtranCellFDD={row.postcellref}',
                         'sectorCarrierRef': F'ENodeBFunction=1,SectorCarrier={row.sc}',
                     })
+                # 23-Dec-2026 | Asked by: Sawan Gupta (UST) MOC sheet value_source for LTE (EUtranCellFDD) | Changed by: Vinay Gupta
+                # MOC sheet value_source (moc/dcgk/skip/ciq) on EUtranCellFDD/TDD, same as nr_04; debug CSV DCGK of old cell. TO REVERT: remove these 5 lines
+                if row.celltype in ['FDD', 'TDD']:
+                    cell_ldn = F'ENodeBFunction=1,{tmp_celltype.get(row.celltype)}={row.postcell}'
+                    temp_dict = self.apply_value_source(temp_dict, tmp_celltype.get(row.celltype), cell_ldn, row.presite, row.fdn, row)
+                    if row.presite and row.fdn: self.__dict__.setdefault('csv_dcgk_map', {})[cell_ldn] = (row.presite, self.csv_ldn(row.fdn))
             else:
                 temp_dict = {tmp_celltype.get(F'{row.celltype}Id'): row.postcell}
 

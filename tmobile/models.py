@@ -142,6 +142,9 @@ class MoDetail(models.Model):
     bbversion = models.CharField(max_length=15, blank=True, null=False, default="")
     flag = models.BooleanField(default=True)
     backupflag = models.BooleanField(null=True, blank=True, default=None)
+    # 21-Dec-2026 | Sawan Gupta (UST) A02865C DCGK mismatch, Sarfraz A. Raja: MOC sheet column value_source | Changed by: Vinay Gupta
+    # where the script takes the value from: moc / dcgk / skip / ciq:<column> (comma = fallback), blank = as before. TO REVERT: remove + migration 0006
+    value_source = models.CharField(max_length=200, blank=True, null=False, default='')
 
     def __str__(self): return F'{self.mo.__str__()}  {self.parameter}  {self.value}  {self.flag}'
 

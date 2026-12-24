@@ -229,6 +229,17 @@ class nr_04_NRCell(tmo_xml_base):
                     temp_dict['energyOptSymAllocRef'] = 'GNBDUFunction=1,EnergyEfficiency=1,EnergyOptSymAlloc=Default'
                 elif row.postcell[0] in ['I', 'J', 'K'] or int(row.bschannelbwdl) >= 10:
                     temp_dict['energyOptSymAllocRef'] = 'GNBDUFunction=1,EnergyEfficiency=1,EnergyOptSymAlloc=EOSyA'
+            # 21-Dec-2026 | Kummara Raghuram (UST) 3ESA429B, Sarfraz A. Raja: sNSSAIList from DCGK | Changed by: Vinay Gupta
+            # same TAC cell / CUUP on this node, else old cell (moved cell), else MOC sheet. TO REVERT: remove these lines
+            snssai = self.dcgk_snssai(row.postsite, row.nrtac)
+            if not snssai and row.presite and row.fdn and self.usid.sites.get(F'site_{row.presite}'):
+                snssai = self.snssai_norm(self.usid.sites.get(F'site_{row.presite}').site_extract_data(row.fdn).get('sNSSAIList'))
+            if snssai: temp_dict['sNSSAIList'] = snssai
+            # 21-Dec-2026 | Sawan Gupta (UST) A02865C DCGK mismatch, Sarfraz A. Raja: MOC sheet value_source (moc/dcgk/skip/ciq) | Changed by: Vinay Gupta
+            # old cell = row.presite / row.fdn (K cells of A02865C come from MLA02865C). TO REVERT: remove the next 3 lines and the NRCellCU ones
+            du_ldn = F'GNBDUFunction=1,NRCellDU={row.postcell}'
+            temp_dict = self.apply_value_source(temp_dict, 'NRCellDU', du_ldn, row.presite, row.fdn, row)
+            if row.presite and row.fdn: self.__dict__.setdefault('csv_dcgk_map', {})[du_ldn] = (row.presite, self.csv_ldn(row.fdn))
 
             lines.extend(self.add_mo(temp_dict, 'NRCellDU',
                                                           F'GNBDUFunction=1,NRCellDU={row.postcell}'))
@@ -344,6 +355,10 @@ set GNBCUCPFunction=1,TrafficSteering=1,TrStSaCellProfile=Default,TrStSaCellProf
                 temp_dict.update({
                     'hiPrioDetEnabled': 'false', 'interfaceSupervision': '3 (X2_ONLY)', 'sNonIntraSearchP': '0',
                 })
+            # 21-Dec-2026 | value_source for NRCellCU, old cell CU = row.fdn with NRCellDU -> NRCellCU | Changed by: Vinay Gupta
+            cu_ldn, cu_fdn = F'GNBCUCPFunction=1,NRCellCU={row.postcell}', str(row.fdn or '').replace('GNBDUFunction=1,NRCellDU=', 'GNBCUCPFunction=1,NRCellCU=')
+            temp_dict = self.apply_value_source(temp_dict, 'NRCellCU', cu_ldn, row.presite, cu_fdn, row)
+            if row.presite and cu_fdn: self.__dict__.setdefault('csv_dcgk_map', {})[cu_ldn] = (row.presite, self.csv_ldn(cu_fdn))
             lines.extend(self.add_mo(temp_dict, 'NRCellCU',
                                                           F'GNBCUCPFunction=1,NRCellCU={row.postcell}'))
 

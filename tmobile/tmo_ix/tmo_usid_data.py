@@ -249,12 +249,22 @@ class tmo_usid_data:
             for mo in self.sites.get(site).find_mo_ending_with_parent_str('NRCellDU'):
                 cellid = self.sites.get(site).site_extract_data(mo).get('cellLocalId')
                 p_gid = self.sites.get(site).site_extract_data(','.join(mo.split(',')[2:-1])).get('gNBId')
-                cell_dict_log[cellid] = ['5GNR', mo, site.split('_', maxsplit=1)[1], mo.split('=')[-1], p_gid, cellid]
+                # 18-Dec-2026 | Asked by: Sawan Gupta (UST), LA03101E (N600 K cells and N28 mmWave cells both cellLocalId 1,2,3)
+                # Changed by: Vinay Gupta | keep all DCGK cells of a cellLocalId (before: last site overwrote -> wrong pre cell / arfcn)
+                # TO REVERT: cell_dict_log[cellid] = [...] (no list) and the 'if cell_dict_log.get(row.cellid):' match below
+                cell_dict_log.setdefault(cellid, []).append(['5GNR', mo, site.split('_', maxsplit=1)[1], mo.split('=')[-1], p_gid, cellid])
         cell_list_info = []
         for index, row in self.cix.edx.get('gUtranCell').iterrows():
-            if cell_dict_log.get(row.cellid):
-                cell_list_info.append(cell_dict_log.get(row.cellid) + [row.node, row.gutrancell, row.cellid, row.sefcix, row.sectorid, row.carrier,
-                                                                       row.rrushared, row.radiotype, row.configuredmaxtxpower, row.dl_ul_delay_att])
+            # 18-Dec-2026 Vinay Gupta: pre cell = same gUtranCell name + cellId; cellId only if it is unique in DCGK (renamed cell);
+            # same cellId on more cells and no name match -> new cell + log
+            same_id = cell_dict_log.get(row.cellid, [])
+            pre = [_ for _ in same_id if _[3] == row.gutrancell] or (same_id if len(same_id) == 1 else [])
+            if len(pre) == 0 and len(same_id) > 1:
+                self.log.info(F'!!! NR cell {row.gutrancell} cellId {row.cellid}: same cellId in DCGK on '
+                              F'{", ".join(F"{_[2]}/{_[3]}" for _ in same_id)}, no cell with same name -> handled as new cell')
+            if len(pre) > 0:
+                cell_list_info.append(pre[-1] + [row.node, row.gutrancell, row.cellid, row.sefcix, row.sectorid, row.carrier,
+                                                 row.rrushared, row.radiotype, row.configuredmaxtxpower, row.dl_ul_delay_att])
             else:
                 cell_list_info.append(['5GNR', None, None, None, '', '', row.node, row.gutrancell, row.cellid, row.sefcix, row.sectorid, row.carrier,
                                        row.rrushared, row.radiotype, row.configuredmaxtxpower, row.dl_ul_delay_att])
