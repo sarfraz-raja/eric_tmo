@@ -58,6 +58,13 @@ MO_PATH = {
     'eutrancellrelation': ('cell', CELL + ',EUtranFreqRelation=.*,EUtranCellRelation='),
     'utrancellrelation': ('cell', CELL + ',UtranFreqRelation=.*,UtranCellRelation='),
     'gutranfreqrelation': ('cell', CELL + ',GUtranFreqRelation='),
+    # 24-Dec-2026 | Sawan Gupta (UST): ENodeBFunction rows moved to the right MO (same MO paths as old C21_BaseLine) | Changed by: Vinay Gupta
+    # TO REVERT: remove the 5 lines below
+    'fm': ('node', 'SystemFunctions=1,Fm=1$'),
+    'swm': ('node', 'SystemFunctions=1,SwM=1$'),
+    'timesetting': ('node', 'NodeSupport=1,TimeSettings=1$'),
+    'timesettings': ('node', 'NodeSupport=1,TimeSettings=1$'),
+    'paging': ('node', 'ENodeBFunction=1,Paging=1$'),
 }
 
 
@@ -133,6 +140,193 @@ def get_condition(name: str, ctx: dict):
     m = re.match(r'^(plmnFilter[\w\[\]$]*)$', n)                          # PmFlexCounterFilter MO id = condition
     if m: return Cond(moid=m.group(1).rstrip('$').replace('plmnFilter01', 'plmnFilter[01]'))
     return None
+
+
+# ------------------------------------------------------------------------------------------------------------------------
+# 24-Dec-2026 | Asked by: Sarfraz A. Raja / Sawan Gupta (UST) - condition logic from column D 'internal' | Changed by: Vinay Gupta
+# Column D of condition_defination, e.g.  market in (Irvine, Vegas) && celltype = FDD && (freqBand = 2 || freqBand = 4)
+#   operators: = != > >= < <= ~ (regex)  in (a, b)  not in (a, b)   joined by && / || and ( )    'always' = true
+#   node     : market, nrOfCells (LTE cells), nrOfNbIotCell
+#   cell     : celltype, freqBand, channelBandwidth (5MHz ...), cellId (cell name), isDlOnly  (node MO: true if any LTE cell matches)
+#   MOS if   : BBType ($BBType from lte_09), catm1SupportEnabled ($catm1_flag)
+#   MO id    : relationId (EUtranFreqRelation id), PmFlexCounterFilter, QciProfilePredefined, QciProfileOperatorDefined
+#   MO attr  : <moc>.<attribute> = <value>  (only on the same moc, e.g. EUtranFrequency.freqBand = 4 -> MOS ma filter)
+# Anything else -> not supported -> row skipped and listed in the DB Update log. Empty column D -> get_condition() on column B.
+# TO REVERT: remove this block and use get_condition(row.condition, ctx) again in check_rows / build_items.
+# ------------------------------------------------------------------------------------------------------------------------
+_TOK = re.compile(r'\s*(?:(?P<lp>\()|(?P<rp>\))|(?P<and>&&)|(?P<or>\|\|)'
+                  r'|(?P<atom>[A-Za-z_][\w.]*\s*(?:not\s+in|in|!=|>=|<=|=|>|<|~)\s*(?:\([^()]*\)|[^()&|]+))'
+                  r'|(?P<word>always))', re.I)
+_ATOM = re.compile(r'^([A-Za-z_][\w.]*)\s*(not\s+in|in|!=|>=|<=|=|>|<|~)\s*(.*?)\s*$', re.I | re.S)
+V_NODE, V_CELL = {'market', 'nrofcells', 'nrofnbiotcell'}, {'celltype', 'freqband', 'channelbandwidth', 'cellid', 'isdlonly'}
+V_MOSIF, V_MOID = {'bbtype', 'catm1supportenabled'}, {'relationid', 'pmflexcounterfilter', 'qciprofilepredefined', 'qciprofileoperatordefined'}
+
+
+def _parse_internal(text: str):
+    """ column D text -> tree: ('and'|'or', [..]) / ('atom', var, op, value) / ('true',). Error -> ValueError """
+    toks, pos = [], 0
+    while pos < len(text):
+        if text[pos:].strip() == '': break
+        m = _TOK.match(text, pos)
+        if m is None or m.end() == pos: raise ValueError(F'can not read "{text[pos:].strip()[:40]}"')
+        toks.append((m.lastgroup, m.group(m.lastgroup).strip())); pos = m.end()
+
+    def expr(i, kind='or'):                 # 'or' = list of 'and', 'and' = list of terms
+        parts = []
+        node, i = (expr(i, 'and') if kind == 'or' else term(i))
+        parts.append(node)
+        while i < len(toks) and toks[i][0] == kind:
+            node, i = (expr(i + 1, 'and') if kind == 'or' else term(i + 1))
+            parts.append(node)
+        return ((kind, parts) if len(parts) > 1 else parts[0]), i
+
+    def term(i):
+        if i >= len(toks): raise ValueError('condition ends too early')
+        k, v = toks[i]
+        if k == 'lp':
+            node, i = expr(i + 1)
+            if i >= len(toks) or toks[i][0] != 'rp': raise ValueError('missing )')
+            return node, i + 1
+        if k == 'word': return ('true',), i + 1
+        if k == 'atom':
+            a = _ATOM.match(v)
+            return ('atom', a.group(1), re.sub(r'\s+', ' ', a.group(2).lower()), a.group(3).strip()), i + 1
+        raise ValueError(F'unexpected "{v}"')
+
+    if not toks: return ('true',)
+    tree, i = expr(0)
+    if i != len(toks): raise ValueError(F'unexpected "{toks[i][1]}"')
+    return tree
+
+
+def _var_kind(var: str, moc: str) -> str:
+    v = var.lower()
+    if '.' in v: return 'attr' if v.split('.')[0] == moc.lower() else ''
+    return 'node' if v in V_NODE else 'cell' if v in V_CELL else 'mosif' if v in V_MOSIF else 'moid' if v in V_MOID else ''
+
+
+def _kinds(tree, moc) -> set:
+    if tree[0] == 'true': return {'node'}
+    if tree[0] == 'atom': return {_var_kind(tree[1], moc)}
+    return set().union(*[_kinds(_, moc) for _ in tree[1]])
+
+
+def _list(val: str) -> list: return [_.strip() for _ in val.strip().lstrip('(').rstrip(')').split(',') if _.strip()]
+
+
+def _mhz(val):
+    m = re.match(r'^(\d+(?:\.\d+)?)\s*mhz$', str(val).strip(), re.I)
+    return int(float(m.group(1)) * 1000) if m else _num(val)
+
+
+def _cmp(lhs, op: str, rhs: str) -> bool:
+    if op in ['in', 'not in']:
+        hit = str(lhs).lower() in [_.lower() for _ in _list(rhs)]
+        return hit if op == 'in' else not hit
+    if op == '~': return lhs is not None and re.search(rhs, str(lhs)) is not None
+    a, b = _num(lhs), _num(rhs)
+    if a is None or b is None or not re.match(r'^-?\d+(\.\d+)?$', str(rhs).strip()):
+        a, b = str(lhs).strip().lower(), str(rhs).strip().lower()
+        if op in ['>', '>=', '<', '<=']: return False
+    return {'=': a == b, '!=': a != b, '>': a > b, '>=': a >= b, '<': a < b, '<=': a <= b}[op]
+
+
+def _eval(tree, value_of) -> bool:
+    if tree[0] == 'true': return True
+    if tree[0] == 'and': return all(_eval(_, value_of) for _ in tree[1])
+    if tree[0] == 'or': return any(_eval(_, value_of) for _ in tree[1])
+    _, var, op, val = tree
+    lhs, rhs = value_of(var.lower(), val)
+    return _cmp(lhs, op, rhs)
+
+
+def _node_value(ctx):
+    lte = [_ for _ in ctx['cells'] if _.get('celltype') in ['FDD', 'TDD']]
+    vals = {'market': ctx['market'], 'nrofcells': len(lte), 'nrofnbiotcell': len([_ for _ in ctx['cells'] if _.get('celltype') == 'IOT'])}
+    return lambda var, val: (vals.get(var), val)
+
+
+def _cell_value(cell, var, val):
+    if var == 'celltype': return cell.get('celltype'), val
+    if var == 'freqband': return _num(cell.get('freqband')), val
+    if var == 'channelbandwidth': return _bw(cell), str(_mhz(val)) if val.strip()[:1] != '(' else val
+    if var == 'cellid': return cell.get('postcell'), val
+    if var == 'isdlonly': return str(cell.get('isdlonly')).lower(), val
+    return None, val
+
+
+def _mosif(tree) -> str:
+    if tree[0] in ['and', 'or']:
+        return (' && ' if tree[0] == 'and' else ' || ').join(_mosif(_) for _ in tree[1])
+    _, var, op, val = tree
+    if var.lower() == 'bbtype' and op in ['=', '~']: return F'$BBType ~ {val}'
+    if var.lower() == 'catm1supportenabled' and op == '=': return '$catm1_flag = 1' if val.lower() == 'true' else '$catm1_flag = 0'
+    raise ValueError(F'{var} {op} not supported')
+
+
+def _moid_rx(tree) -> str:
+    if tree[0] != 'atom': raise ValueError('MO id with && / || not supported')
+    _, var, op, val = tree
+    if op == '=': return re.escape(val)
+    if op == 'in': return '(' + '|'.join(re.escape(_) for _ in _list(val)) + ')'
+    if op == '!=': return F'(?!{re.escape(val)}$)[^,]+'
+    if op == 'not in': return '(?!(' + '|'.join(re.escape(_) for _ in _list(val)) + ')$)[^,]+'
+    if op == '~': return val.lstrip('^').rstrip('$')
+    raise ValueError(F'{var} {op} not supported')
+
+
+def get_condition_internal(text: str, ctx: dict, moc: str):
+    """ column D text -> (Cond, '') or (None, reason) """
+    try:
+        tree = _parse_internal(text)
+        factors = tree[1] if tree[0] == 'and' else [tree]
+        node_f, cell_f, mosif_f, moid_f, attr_f = [], [], [], [], []
+        for f in factors:
+            kinds = _kinds(f, moc)
+            if '' in kinds or len(kinds) != 1:
+                bad = sorted({_[1] for _ in _atoms(f) if _var_kind(_[1], moc) == ''})
+                return None, (F'not supported in column D: {", ".join(bad)}' if bad else 'column D mixes node / cell / MO id in one ( || )')
+            {'node': node_f, 'cell': cell_f, 'mosif': mosif_f, 'moid': moid_f, 'attr': attr_f}[kinds.pop()].append(f)
+        if len(moid_f) > 1 or len(attr_f) > 1: return None, 'column D has more than one MO id / attribute check'
+        node_ok = all(_eval(f, _node_value(ctx)) for f in node_f)
+        cell = (lambda c: all(_eval(f, lambda var, val: _cell_value(c, var, val)) for f in cell_f)) if cell_f else None
+        mos_if = ' && '.join(_mosif(f) for f in mosif_f)
+        if len(mosif_f) > 1 and '||' in mos_if: return None, 'column D: || in BBType / catm1 check with other checks'
+        mos_filter = ''
+        if attr_f:
+            a = attr_f[0]
+            if a[0] != 'atom' or a[2] not in ['=', '~']: return None, F'column D attribute check not supported'
+            mos_filter = F'^{a[1].split(".", 1)[1]}$ ^{a[3].lstrip("^").rstrip("$")}$' if a[2] == '=' else F'^{a[1].split(".", 1)[1]}$ {a[3]}'
+        moid = _moid_rx(moid_f[0]) if moid_f else ''
+        return Cond(node=node_ok, cell=cell, mos_if=mos_if, mos_filter=mos_filter, moid=moid), ''
+    except (ValueError, re.error) as e:
+        return None, F'column D not clear: {e}'
+
+
+def _atoms(tree) -> list:
+    if tree[0] == 'atom': return [tree]
+    if tree[0] == 'true': return []
+    return [a for _ in tree[1] for a in _atoms(_)]
+
+
+def internal_map(software) -> dict:
+    """ (condition, moc) -> set of column D texts (non empty) """
+    key = lambda c, m: (c.strip().lower(), m.strip().lower())
+    out = {}
+    for _ in BaselineCondition.objects.filter(software=software):
+        txt = (_.internal or '').strip()
+        out.setdefault(key(_.condition, _.moc), set())
+        if txt and txt.lower() not in ['none', 'nan']: out[key(_.condition, _.moc)].add(txt)
+    return out
+
+
+def row_condition(row, ctx: dict, imap: dict):
+    """ condition of a condition_parameters row: column D if filled, else column B name (get_condition). -> (Cond, '') / (None, reason) """
+    texts = imap.get((row.condition.strip().lower(), row.moc.strip().lower()), set())
+    if len(texts) > 1: return None, 'same condition + moc has different column D in condition_defination'
+    if len(texts) == 1: return get_condition_internal(next(iter(texts)), ctx, row.moc.strip())
+    cond = get_condition(row.condition, ctx)
+    return cond, ('' if cond is not None else 'condition not clear / not supported in code')
 
 
 # ------------------------------------------------------------------------------------------------------------------------
@@ -213,16 +407,27 @@ def load_rows(software):
     return rows, not_defined
 
 
+def target_reason(cond, moc: str) -> str:
+    """ 24-Dec-2026 Vinay Gupta: column D checks that can not be put on this MO -> reason, '' if OK. TO REVERT: remove with its calls """
+    ldn = (MO_PATH.get(moc.lower()) or ('', ''))[1]
+    if cond.mos_filter and cond.mos_if: return 'column D: attribute check together with BBType / catm1 check not supported'
+    if cond.moid and '{id}' not in ldn and not ldn.endswith('EUtranFreqRelation='): return F'column D: MO id check not supported on {moc}'
+    return ''
+
+
 def check_rows(software, market='') -> list:
     """ for DB Update log: list of 'skipped' messages """
     ctx = {'market': market, 'cells': []}
     rows, not_defined = load_rows(software)
     msg = [F'not in condition_defination: {_.condition} | {_.moc} | {_.parameter}' for _ in not_defined]
+    imap = internal_map(software)  # 24-Dec-2026 Vinay Gupta: column D (internal) first, else column B name. TO REVERT: use get_condition again
     for _ in rows:
+        cond, why = row_condition(_, ctx, imap)
         reason = ('on hold (HOLD list)' if on_hold(_.condition, _.moc, _.parameter, _.remark)
-                  else 'condition not clear / not supported in code' if get_condition(_.condition, ctx) is None
+                  else why if cond is None
                   else F'moc {_.moc} not supported' if _.moc.strip().lower() not in MO_PATH
-                  else bad_value(_.parameter.strip(), _.value.strip(), _.remark or '')
+                  else target_reason(cond, _.moc.strip())
+                  or bad_value(_.parameter.strip(), _.value.strip(), _.remark or '')
                   or ('no CXC in Remark' if _.moc.strip().lower() == 'featurestate' and not re.search(r'CXC\d+', _.remark or '') else '')
                   or ('value empty after conversion' if mos_value(_.value) == '' else ''))
         if reason: msg.append(F'{reason}: {_.condition} | {_.moc} | {_.parameter} = {_.value}')
@@ -242,11 +447,13 @@ def build_items(obj) -> list:
     lte_cells = [_ for _ in cells if _.get('celltype') in ['FDD', 'TDD']]
     ctx = {'market': obj.usid.client.mname, 'cells': cells}
     items, done = [], set()
+    imap = internal_map(obj.usid.client.software)  # 24-Dec-2026 Vinay Gupta: column D (internal) first, else column B name (get_condition)
     for row in rows:
         moc, param, value, remark = row.moc.strip(), row.parameter.strip(), row.value.strip(), (row.remark or '').strip()
-        cond, path = get_condition(row.condition, ctx), MO_PATH.get(moc.lower())
+        cond, path = row_condition(row, ctx, imap)[0], MO_PATH.get(moc.lower())
         if on_hold(row.condition, moc, param, remark): continue
         if cond is None or path is None or bad_value(param, value, remark) or not cond.node: continue
+        if target_reason(cond, moc): continue
         level, ldn = path
         if moc.lower() == 'featurestate':
             cxc = re.search(r'CXC\d+', remark)
@@ -259,6 +466,8 @@ def build_items(obj) -> list:
         if level == 'node':
             if cond.mos_filter or any(cond.cell(_) for _ in lte_cells) or not lte_cells: targets.append(ldn.format(id=moid))
         else:
+            # 24-Dec-2026 Vinay Gupta: column D relationId -> EUtranFreqRelation id regex. TO REVERT: remove this line
+            if cond.moid and '{id}' not in ldn and ldn.endswith('EUtranFreqRelation='): ldn = ldn + cond.moid + '$'
             ct_only = moc[-3:].upper() if moc.lower() in ['eutrancellfdd', 'eutrancelltdd'] else None
             if cond.mos_filter: targets.append(ldn.format(ct=ct_only or '[FT]DD', cell='.*'))
             else:

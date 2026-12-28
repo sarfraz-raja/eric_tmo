@@ -217,6 +217,8 @@ def load_baseline_sheet():
             o_d = {'software': sw, 'condition': clean(row.condition), 'moc': clean(row.moc)}
             if model is BaselineParameter:
                 o_d |= {'parameter': clean(row.parameter_name), 'value': clean(row.parameter_value), 'remark': clean(row.get('Remark', ''))}
+            else:  # 24-Dec-2026 Vinay Gupta: column D 'internal' (condition logic) of condition_defination. TO REVERT: remove these 2 lines
+                o_d |= {'internal': clean(row.get('internal', ''))}
             objs.append(model(**o_d))
         model.objects.bulk_create(objs)
         custom_log_db.log.info(F'{table_name} Updated Complete!!! rows: {len(objs)}')

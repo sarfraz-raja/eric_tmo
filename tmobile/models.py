@@ -161,6 +161,10 @@ class BaselineCondition(models.Model):
     software = models.ForeignKey(Software, on_delete=models.CASCADE)
     condition = models.CharField(max_length=500, blank=False)
     moc = models.CharField(max_length=100, blank=False)
+    # 24-Dec-2026 | Asked by: Sarfraz A. Raja / Sawan Gupta (UST) - condition logic from column D (internal) | Changed by: Vinay Gupta
+    # Column D 'internal' of sheet condition_defination, e.g. "celltype = FDD && freqBand = 4". Empty -> name (column B) check as before.
+    # TO REVERT: remove this field + migration 0008.
+    internal = models.CharField(max_length=2000, blank=True, default='')
 
     def __str__(self): return F'{self.software.swname}  {self.condition}  {self.moc}'
 
