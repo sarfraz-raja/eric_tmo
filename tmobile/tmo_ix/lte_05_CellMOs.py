@@ -108,6 +108,11 @@ class lte_05_CellMOs(tmo_xml_base):
             enb_mo.appendChild(ecell_mo)
         return doc
 
+    def vs_cell_ldn(self, postcell):
+        # 28-Dec-2026 Vinay Gupta: cell ldn for value_source / debug CSV of relations. TO REVERT: remove this function
+        ct = self.df_enb_cell.loc[self.df_enb_cell.postcell == postcell, 'celltype']
+        return F'ENodeBFunction=1,EUtranCell{ct.iloc[0] if len(ct) else "FDD"}={postcell}'
+
     def eutran_network(self, postcell, addcell):
         rel_mos = []
         dcgk_flag = None if addcell else False
@@ -130,6 +135,8 @@ class lte_05_CellMOs(tmo_xml_base):
                                   'threshXLow': row_rel.thlow,
                                   'userLabel': '',
                                   'eutranFrequencyRef': F'{nw_ldn},EUtranFrequency={row_rel.freqid}'})
+                # 28-Dec-2026 Vinay Gupta (Sawan Gupta UST): MOC sheet value_source on EUtranFreqRelation. TO REVERT: remove this line
+                temp_dict = self.apply_value_source(temp_dict, 'EUtranFreqRelation', F'{self.vs_cell_ldn(postcell)},EUtranFreqRelation={relid}', row_rel.presite, row_rel.fdn, row_rel)
             else: temp_dict = {'eUtranFreqRelationId': relid}
             rel_mo = self.mo_add_form_dict_xml(temp_dict, 'EUtranFreqRelation')
             # ---EUtranCellRelation---
@@ -139,6 +146,8 @@ class lte_05_CellMOs(tmo_xml_base):
                                   'isRemoveAllowed': row.israllowed,
                                   'sCellCandidate': row.scell,
                                   'neighborCellRef': row.extcell})
+                # 28-Dec-2026 Vinay Gupta (Sawan Gupta UST): MOC sheet value_source on EUtranCellRelation. TO REVERT: remove this line
+                temp_dict = self.apply_value_source(temp_dict, 'EUtranCellRelation', F'{self.vs_cell_ldn(postcell)},EUtranFreqRelation={relid},EUtranCellRelation={row.crelid}', row.presite, row.fdn, row)
                 rel_mo.appendChild(self.mo_add_form_dict_xml(temp_dict, 'EUtranCellRelation'))
             rel_mos.append(rel_mo)
         return rel_mos
