@@ -131,6 +131,8 @@ class lte_05_CellMOs_mos(tmo_xml_base):
                                   'threshXLow': row_rel.thlow,
                                   'userLabel': '',
                                   'eutranFrequencyRef': F'{nw_ldn},EUtranFrequency={row_rel.freqid}'})
+                # 28-Dec-2026 Vinay Gupta (Sawan Gupta UST): MOC sheet value_source on EUtranFreqRelation. TO REVERT: remove this line
+                temp_dict = self.apply_value_source(temp_dict, 'EUtranFreqRelation', rel_ldn, row_rel.presite, row_rel.fdn, row_rel)
                 lines.extend(self.create_mos_script_from_dict(temp_dict, 'EUtranFreqRelation', rel_ldn))
             for _, row in df_cell.loc[df_cell.relid == relid].iterrows():
                 temp_dict = self.update_db_with_mo_for_siteid_and_fdn('EUtranCellRelation', row.presite, row.fdn)
@@ -138,6 +140,8 @@ class lte_05_CellMOs_mos(tmo_xml_base):
                                   'isRemoveAllowed': row.israllowed,
                                   'sCellCandidate': row.scell,
                                   'neighborCellRef': row.extcell})
+                # 28-Dec-2026 Vinay Gupta (Sawan Gupta UST): MOC sheet value_source on EUtranCellRelation. TO REVERT: remove this line
+                temp_dict = self.apply_value_source(temp_dict, 'EUtranCellRelation', F'{rel_ldn},EUtranCellRelation={row.crelid}', row.presite, row.fdn, row)
                 lines.extend(self.create_mos_script_from_dict(temp_dict, 'EUtranCellRelation', F'{rel_ldn},EUtranCellRelation={row.crelid}'))
         return lines
 

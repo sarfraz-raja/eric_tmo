@@ -9,7 +9,19 @@ class nr_11_NRFreqProfile_v13(tmo_xml_base):
 
         self.relative_path.insert(-2, 'NR_NR_Relations')
         self.nrnwmo = F'GNBCUCPFunction=1,NRNetwork={self.gnbdata.get("NRNetwork")}'
-        self.script_list += self.pre_post_check('Pre') + self.nr_nr_relation_profile_creation() + self.pre_post_check('Post')
+        # self.script_list += self.pre_post_check('Pre') + self.nr_nr_relation_profile_creation() + self.pre_post_check('Post')
+        # 28-Dec-2026 Vinay Gupta (Sawan Gupta UST): NRFreqRelation values of old cell (MOC sheet value_source dcgk) after profiles.
+        # TO REVERT: use the line above again and remove value_source_nr_freq_relation
+        self.script_list += self.pre_post_check('Pre') + self.nr_nr_relation_profile_creation() + self.value_source_nr_freq_relation() + self.pre_post_check('Post')
+
+    def value_source_nr_freq_relation(self):
+        # NRFreqRelation is created on node (createnrfreqrelation); here 'set' lines with the DCGK value of the same relation of the old cell
+        lines = []
+        for post_ldn, pre_site, rel_fdn in self.value_source_dcgk_mos('NRFreqRelation', 'GNBCUCP'):
+            set_lines = self.value_source_set_lines('NRFreqRelation', 'GNBCUCP', post_ldn, pre_site, rel_fdn)
+            if set_lines: lines.extend([F'pr {post_ldn}$', 'if $nr_of_mos > 0'] + [F'    {_}' for _ in set_lines] + ['fi'])
+        if lines: lines = ['', '####:----------------> NRFreqRelation: value_source dcgk (old cell value, MOC sheet) <----------------:####'] + lines + ['']
+        return lines
 
     def nr_nr_relation_profile_creation(self):
         lines = [

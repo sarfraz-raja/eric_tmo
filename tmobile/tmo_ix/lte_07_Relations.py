@@ -52,6 +52,8 @@ class lte_07_Relations(tmo_xml_base):
                     temp_dict.update({'gUtranFreqRelationId': row_rel.relid,
                                       'cellReselectionPriority': row_rel.creprio,
                                       'gUtranSyncSignalFrequencyRef': F'{nw_ldn},GUtranSyncSignalFrequency={row_rel.freqid}'})
+                    # 28-Dec-2026 Vinay Gupta (Sawan Gupta UST): MOC sheet value_source on GUtranFreqRelation. TO REVERT: remove this line
+                    temp_dict = self.apply_value_source(temp_dict, 'GUtranFreqRelation', ldn, row_rel.presite, row_rel.fdn, row_rel)
                     lines.extend(self.create_mos_script_from_dict(temp_dict, 'GUtranFreqRelation', ldn))
                 # ---GeranCellRelation---
                 for _, row_c in df_cell.loc[(df_cell.postcell == row.postcell) & (df_cell.relid == relid) & (df_cell.flag != dcgk_flag)].iterrows():

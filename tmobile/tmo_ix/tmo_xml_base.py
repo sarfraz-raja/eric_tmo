@@ -68,7 +68,9 @@ class tmo_xml_base:
             self.relative_path[-1] = self.relative_path[-1][:-3] + 'mos'
         self.cr_file_path()
         if type(self.script_list[0]) is str:
-            with open(self.script_file, 'w') as f: f.write('\n'.join(self.mos_files_start() + self.script_list + self.mos_files_end()))
+            # with open(self.script_file, 'w') as f: f.write('\n'.join(self.mos_files_start() + self.script_list + self.mos_files_end()))
+            # 28-Dec-2026 Vinay Gupta (Sawan Gupta UST): MOS set lines of value_source parameters skipped. TO REVERT: use the line above again
+            with open(self.script_file, 'w') as f: f.write('\n'.join(self.mos_files_start() + self.value_source_mos_filter(self.script_list) + self.mos_files_end()))
         elif self.script_list[0].firstChild is not None:
             with open(self.script_file, 'w') as f:
                 for index, elem in enumerate(self.script_list):
@@ -259,6 +261,8 @@ class tmo_xml_base:
             script += ([F'crn {mo_fdn}'] + [F'{k} {self.mos_norm_value(para_dict.get(k))}' for k in para_list] + ['end'])
         elif s_type == 'update':
             script += ([F'ld {mo_fdn}$'] + [F'set {mo_fdn}$ {k} {self.mos_norm_value(para_dict.get(k))}' for k in para_list])
+            # 28-Dec-2026 Vinay Gupta: tool lines from MO dict are kept by value_source_mos_filter. TO REVERT: remove this line
+            self.__dict__.setdefault('vs_mos_lines', set()).update(_.strip() for _ in script if _.startswith('set '))
         elif s_type == 'delete': script.append(F'del {mo_fdn}$')
         script.append('')
         return script
@@ -440,6 +444,143 @@ class tmo_xml_base:
                 if kind in ['baseline', 'file', 'script']: self.value_source_warn(F'{moc} {para}: "{src}" not available yet, next source / as before used')
                 else: self.value_source_warn(F'{moc} {para}: unknown "{src}", ignored')
         return temp_dict
+
+    # 28-Dec-2026 | Asked by: Sawan Gupta (UST) mail "Mismatch parameter from dcgk and our tool output" (LA02865C relations),
+    #               Sarfraz A. Raja: value_source column in MOC sheet | Changed by: Vinay Gupta
+    # One rule: if the MOC sheet has value_source on a parameter, the script rules do not overwrite it.
+    #   value_source_old_fdn  : DCGK fdn of the same MO under the old cell (None if not in DCGK)
+    #   value_source_mos_filter: MOS 'set'/'lset' rule lines (lte_09, lte_12, nr_09a ...) of a value_source parameter, only MOCs in
+    #                            VALUE_SOURCE_MOS_MOC. 'dcgk': line kept (new MOs still get the rule) + DCGK value set again at the
+    #                            end of the script on MOs with DCGK. Other sources: line commented ('// value_source moc: ...').
+    #                            Lines made by the tool itself from the MO dict / DCGK (vs_mos_lines) are kept. Called in write_script_file.
+    #   value_source_dcgk_mos : MOs of this node with an old MO in DCGK (relations dataframes / DCGK of old NR cell)
+    #   value_source_set_lines: 'set' lines with the DCGK value of the old MO (also for NRFreqRelation made on node, nr_11).
+    # To add more MOCs: add the MOC name in VALUE_SOURCE_MOS_MOC (and in VALUE_SOURCE_DCGK_MOS with a source in value_source_dcgk_mos).
+    # TO REVERT: remove these 7 functions + VALUE_SOURCE_MOS_MOC / VALUE_SOURCE_DCGK_MOS, the line in mos_script_mo_form_dict, write_script_file line 71 back,
+    #            and the value_source lines in lte_05_CellMOs.py, lte_05_CellMOs_mos.py, lte_07_Relations.py, nr_05_EUtranRelation.py, nr_11_NRFreqProfile_v13.py
+    VALUE_SOURCE_MOS_MOC = ['EUtranCellRelation', 'EUtranFreqRelation', 'GUtranFreqRelation', 'NRFreqRelation']
+    VALUE_SOURCE_MOS_SET = re.compile(r'^(\s*)(l?set)\s+(\S+)\s+(\S+)(.*)$', re.I)
+
+    def value_source_old_fdn(self, pre_site, ldn):
+        if pre_site in [None, ''] or ldn in [None, '']: return None
+        return self.check_if_mo_exist_for_ldn_get_fdn(node=pre_site, mo_ldn=ldn)
+
+    def value_source_mos_rules(self) -> dict:
+        # {(moc lower, parameter lower): {motype: value_source}} of VALUE_SOURCE_MOS_MOC, one DB query per job
+        rules = self.usid.__dict__.get('value_source_mos_rules')
+        if rules is None:
+            rules = {}
+            qs = self.MoDetail.objects.filter(mo__software=self.usid.client.software, mo__moc__in=self.VALUE_SOURCE_MOS_MOC, flag=True).exclude(
+                value_source='').values('mo__moc', 'mo__motype', 'parameter', 'value_source')
+            for _ in qs: rules.setdefault((_['mo__moc'].lower(), _['parameter'].lower()), {})[_['mo__motype']] = _['value_source']
+            self.usid.value_source_mos_rules = rules
+        return rules
+
+    @staticmethod
+    def value_source_ldn_motype(ldn: str):
+        ldn = ldn.lower()
+        if 'nrcellcu' in ldn or 'gnbcucp' in ldn: return 'GNBCUCP'
+        if 'nrcelldu' in ldn or 'gnbdu' in ldn: return 'GNBDU'
+        if 'eutrancell' in ldn or 'enodebfunction' in ldn: return 'Lrat'
+        return None
+
+    def value_source_mos_filter(self, script_list: list) -> list:
+        # Rule line of a value_source parameter:
+        #   'dcgk' and MOs with DCGK can be listed (value_source_dcgk_mos) -> line kept (new MOs get the rule) and at the end of the
+        #                                                                     script the DCGK value is set again on the MOs with DCGK
+        #   else ('moc', 'skip', or MOC not listed)                          -> line commented '// value_source <src>: ...'
+        rules = self.value_source_mos_rules()
+        if not rules: return script_list
+        keep = self.__dict__.get('vs_mos_lines', set())
+        out, skipped, again = [], {}, {}
+        for item in script_list:
+            if not isinstance(item, str):
+                out.append(item)
+                continue
+            lines, changed = item.split('\n'), False
+            for n, line in enumerate(lines):
+                m = self.VALUE_SOURCE_MOS_SET.match(line)
+                if not m or line.strip() in keep: continue
+                ldn, para = m.group(3), m.group(4)
+                moc = re.sub(r'[^A-Za-z0-9]', '', ldn.rstrip('$').split(',')[-1].split('=')[0])
+                rule = rules.get((moc.lower(), para.lower()))
+                if not rule: continue
+                motype = self.value_source_ldn_motype(ldn) or (self.motype if self.motype in rule else None)
+                if motype is None and len(rule) == 1: motype = list(rule.keys())[0]
+                src = rule.get(motype) if motype else None
+                if not src: continue
+                moc = next((_ for _ in self.VALUE_SOURCE_MOS_MOC if _.lower() == moc.lower()), moc)
+                if [_.strip().lower() for _ in str(src).split(',')][0] == 'dcgk' and (moc, motype) in self.VALUE_SOURCE_DCGK_MOS:
+                    again.setdefault((moc, motype), set()).add(para.lower())
+                    continue
+                lines[n] = F'{m.group(1)}// value_source {src}: {line.strip()}'
+                changed = True
+                skipped[(moc, para, src)] = skipped.get((moc, para, src), 0) + 1
+            out.append('\n'.join(lines) if changed else item)
+        for (moc, para, src), cnt in skipped.items():
+            self.usid.log.info(F'value_source {self.__class__.__name__} {self.node}: {cnt} MOS set line(s) of {moc} {para} skipped, value from "{src}"')
+        tail = []
+        for (moc, motype), paras in again.items():
+            cnt = 0
+            for post_ldn, pre_site, pre_fdn in self.value_source_dcgk_mos(moc, motype):
+                set_lines = self.value_source_set_lines(moc, motype, post_ldn, pre_site, pre_fdn, paras)
+                if set_lines:
+                    tail.extend([F'pr {post_ldn}$', 'if $nr_of_mos > 0'] + [F'    {_}' for _ in set_lines] + ['fi'])
+                    cnt += 1
+            self.usid.log.info(F'value_source {self.__class__.__name__} {self.node}: rule lines of {moc} {sorted(paras)} kept for new MOs, '
+                               F'DCGK value set again at the end on {cnt} MO(s)')
+        if tail:
+            out = out + ['', '####:----------------> value_source dcgk: old MO value again after the rules above (MOC sheet) <----------------:####'] + tail + ['']
+        return out
+
+    # MOs of this node with an old MO in DCGK: [(post ldn, pre site, pre fdn)] (relations from the tool dataframes / DCGK of old cell)
+    VALUE_SOURCE_DCGK_MOS = [('EUtranFreqRelation', 'Lrat'), ('EUtranCellRelation', 'Lrat'), ('GUtranFreqRelation', 'Lrat'), ('NRFreqRelation', 'GNBCUCP')]
+
+    def value_source_dcgk_mos(self, moc: str, motype: str) -> list:
+        ret = []
+        if motype == 'Lrat':
+            cells = self.usid.df_enb_cell.loc[self.usid.df_enb_cell.postsite == self.node]
+            ctype = {_.postcell: _.celltype for _ in cells.itertuples() if _.celltype in ['FDD', 'TDD']}
+            df = {'EUtranFreqRelation': self.usid.df_enb_er, 'EUtranCellRelation': self.usid.df_enb_ee, 'GUtranFreqRelation': self.usid.df_enb_nr}.get(moc)
+            if df is None or len(df) == 0: return ret
+            for row in df.loc[df.postsite == self.node].itertuples():
+                if row.postcell not in ctype or not row.presite or not row.fdn: continue
+                ldn = F'ENodeBFunction=1,EUtranCell{ctype[row.postcell]}={row.postcell},{"GUtranFreqRelation" if moc == "GUtranFreqRelation" else "EUtranFreqRelation"}={row.relid}'
+                if moc == 'EUtranCellRelation': ldn += F',EUtranCellRelation={row.crelid}'
+                ret.append((ldn, row.presite, row.fdn))
+        elif motype == 'GNBCUCP' and moc == 'NRFreqRelation':
+            for nr_cell in self.usid.df_gnb_cell.loc[self.usid.df_gnb_cell.postsite == self.node].itertuples():
+                old_fdn = self.value_source_old_fdn(nr_cell.presite, F'GNBCUCPFunction=1,NRCellCU={nr_cell.precell}')
+                site_obj = self.usid.sites.get(F'site_{nr_cell.presite}') if old_fdn else None
+                if site_obj is None: continue
+                for rel_fdn in site_obj.find_mo_ending_with_parent_str('NRFreqRelation', old_fdn):
+                    ret.append((F'GNBCUCPFunction=1,NRCellCU={nr_cell.postcell},NRFreqRelation={rel_fdn.split("=")[-1]}', nr_cell.presite, rel_fdn))
+        return ret
+
+    def value_source_set_lines(self, moc: str, motype: str, post_ldn: str, pre_site: str, pre_fdn: str, paras=None) -> list:
+        # 'set <post_ldn>$ <para> <DCGK value>' for every value_source 'dcgk' parameter of moc (motype); [] if old MO not in DCGK
+        # paras: only these parameters (lower case), None = all
+        site_obj = self.usid.sites.get(F'site_{pre_site}') if pre_site and pre_fdn else None
+        if site_obj is None: return []
+        cache = self.usid.__dict__.setdefault('vs_db_rules', {})
+        if (moc, motype, self.bbversion) not in cache:
+            old_motype, self.motype = self.motype, motype
+            cache[(moc, motype, self.bbversion)] = self.get_db_value_source(moc)
+            self.motype = old_motype
+        rules = cache[(moc, motype, self.bbversion)]
+        dcgk, lines = site_obj.site_extract_data(pre_fdn), []
+        for para, (rule, _) in rules.items():
+            if paras is not None and para.lower() not in paras: continue
+            if 'dcgk' not in [_.strip().lower() for _ in str(rule).split(',')] or para.lower() == self.get_moc_id(moc).lower(): continue
+            val = dcgk.get(para)
+            if val in [None, ''] or isinstance(val, (list, dict)): continue
+            val = self.mos_check_text_element(str(val))
+            if val in [None, '']: continue
+            line = F'set {post_ldn}$ {para} {val}'
+            self.__dict__.setdefault('vs_mos_lines', set()).add(line)
+            if ',' in val and '=' in val: lines.extend([F'pr {val}$', 'if $nr_of_mos > 0', F'    {line}', 'fi'])
+            else: lines.append(line)
+        return lines
 
     # 17-Dec-2026 | Asked by: Suresh Uniyal (UST), 7WAS182A eranVlanPortRef missing in lte_03 | Changed by: Vinay Gupta
     # ERAN chain for an ExternalENodeBFunction eranVlanPortRef, parent first: [(moc, ldn, attrs)].

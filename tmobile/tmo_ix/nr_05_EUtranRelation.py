@@ -143,6 +143,10 @@ class nr_05_EUtranRelation(tmo_xml_base):
                             'isHoAllowed': 'true', 'isRemoveAllowed': 'false',
                             'neighborCellRef': ext_cells_ldn
                         })
+                        # 28-Dec-2026 Vinay Gupta (Sawan Gupta UST): MOC sheet value_source on EUtranCellRelation (GNBCUCP), DCGK = same
+                        # relation on old cell. TO REVERT: remove these 3 lines
+                        vs_fdn = self.value_source_old_fdn(nr_cell.presite, F'GNBCUCPFunction=1,NRCellCU={nr_cell.precell},EUtranCellRelation={ext_cell.postcell}')
+                        cell_mo['EUtranCellRelation'][-1] = self.apply_value_source(cell_mo['EUtranCellRelation'][-1], 'EUtranCellRelation', cell_rel_ldn, nr_cell.presite, vs_fdn, None)
                     mos_list += [cell_rel_ldn]
                 # EUtranFreqRelation
                 rel_ldn = F'{cell_ldn},EUtranFreqRelation={ext_cell.earfcndl}'
@@ -220,6 +224,12 @@ class nr_05_EUtranRelation(tmo_xml_base):
                             'qRxLevMin': '-124',
                             'userLabel': ext_cell.earfcndl,
                         }
+                    # 28-Dec-2026 Vinay Gupta (Sawan Gupta UST): MOC sheet value_source on EUtranFreqRelation (GNBCUCP), DCGK = same
+                    # relation on this node, else on the old cell. TO REVERT: remove these 4 lines
+                    if len(rel_mo_dict) > 0:
+                        vs_site = self.node if rel_fdn else nr_cell.presite
+                        vs_fdn = rel_fdn or self.value_source_old_fdn(nr_cell.presite, F'GNBCUCPFunction=1,NRCellCU={nr_cell.precell},EUtranFreqRelation={ext_cell.earfcndl}')
+                        rel_mo_dict = self.apply_value_source(rel_mo_dict, 'EUtranFreqRelation', rel_ldn, vs_site, vs_fdn, None)
                     if len(rel_mo_dict) > 0: cell_mo['EUtranFreqRelation'].append(copy.deepcopy(rel_mo_dict))
                     mos_list += [rel_ldn]
             if len(cell_mo['EUtranFreqRelation']) > 0 or len(cell_mo['EUtranCellRelation']) > 0:
