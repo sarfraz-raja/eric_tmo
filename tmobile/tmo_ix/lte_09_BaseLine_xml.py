@@ -32,13 +32,21 @@ class lte_09_BaseLine_xml(tmo_mos2xml, tmo_xml_mos_model, tmo_xml_base):
         try:
             mos = lte_09_BaseLine(usid=usid, node=node)
             if len(mos.script_list) == 0: return
-            rpcs = self.xml_baseline(self.mos_files_start() + mos.script_list + self.mos_files_end())
+            # rpcs = self.xml_baseline(self.mos_files_start() + mos.script_list + self.mos_files_end())
+            # 30-Dec-2026 | Asked by: Sawan Gupta (UST) - MOC value_source dcgk also in lte_09 XML | Changed by: Vinay Gupta
+            # Same as the MOS file: value_source filter on the lte_09 lines, and the 'DCGK value again' block is run at the end,
+            # after the baseline sheet values (old MO -> DCGK value, new MO -> rule / sheet value).
+            # TO REVERT: use the line above again and remove the 3 lines below + vs_tail in xml_baseline
+            vs_list = mos.value_source_mos_filter(mos.script_list)
+            vs_body, vs_tail = vs_list[:len(mos.script_list)], vs_list[len(mos.script_list):]
+            rpcs = self.xml_baseline(self.mos_files_start() + vs_body + self.mos_files_end(), vs_tail)
             self.script_list = [self.rcp_msg_capabilities()] + rpcs + [self.rcp_msg_close()] if len(rpcs) > 0 else []
         except Exception as e:
             self.usid.log.exception(F'lte_09_BaseLine_xml {self.node}: XML not created ({e}), use the MOS')
             self.script_list = []
 
-    def xml_baseline(self, mos_lines: list) -> list:
+    # def xml_baseline(self, mos_lines: list) -> list:
+    def xml_baseline(self, mos_lines: list, vs_tail: list = None) -> list:  # 30-Dec-2026 Vinay Gupta: vs_tail added. TO REVERT: line above
         self.model_init(skip_files=('lte_09_BaseLine',))
         self.model_initial_dcgk = set(self.model_fdn)
         self.mos_init({'nodename': self.node, 'momversion': 'MSRBS_NODE_MODEL', 'mibprefix': self.usid.client.mname,
@@ -56,6 +64,11 @@ class lte_09_BaseLine_xml(tmo_mos2xml, tmo_xml_mos_model, tmo_xml_base):
         items = tmo_baseline_sheet.build_items(self) if self.df_enb_cell.loc[self.df_enb_cell.addcell].shape[0] > 0 else []
         self.line_prefix = 'sheet MOS '
         if len(items) > 0: self.mos_run(tmo_baseline_sheet.mos_lines(self, items))
+        # 30-Dec-2026 Vinay Gupta (Sawan Gupta UST): MOC value_source dcgk -> DCGK value of old MOs set again after the sheet values.
+        # TO REVERT: remove these 3 lines
+        if vs_tail:
+            self.line_prefix = 'value_source dcgk '
+            self.mos_run(vs_tail)
         log(F'lte_09_BaseLine_xml {self.node}: XML set/create/delete from lte_09 MOS: {n_mos}, from baseline sheet: '
             F'{self.xml_lines - n_mos} ({len(items)} sheet items)')
         for title, lines in [('MOS only (not in XML)', self.not_in_xml), ('no MO matched (same as MOS, nothing to set)', self.no_match),
