@@ -1151,6 +1151,20 @@ unset $prodname
             if lo <= arfcn <= hi: return band, scs
         return '', ('120' if arfcn >= 2016667 else '15')
 
+    # 31-Dec-2026 | Asked by: Sawan Gupta (UST) - Extra frequency relations (4BN1044F test) | Changed by: Vinay Gupta
+    # True if the CIQ frequency is a frequency of an NR cell of the job (SSB of moved cell, or centre arfcnDL = CIQ arfcn).
+    # These relations are made by the normal lte_12 / nr_10 part, so the CIQ part makes only the missing frequencies.
+    # TO REVERT: remove this method and its calls
+    @staticmethod
+    def ciq_is_own_nr_freq(df_cell, ssb, arfcn) -> bool:
+        def to_int(v):
+            try: return int(float(v))
+            except (TypeError, ValueError): return None
+        for col, val in [('ssbfrequency', to_int(ssb)), ('arfcndl', to_int(arfcn))]:
+            if val is None or col not in df_cell.columns: continue
+            if val in {to_int(_) for _ in df_cell[col]}: return True
+        return False
+
     def get_nr_freq_rel_cellrel_functions(self):
         return ["""
 ####:----------------> Functions for NRNetwork, NRFrequency, NRFreqRelation & NRCellRelation <----------------:####

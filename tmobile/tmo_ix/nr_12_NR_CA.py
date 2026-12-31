@@ -33,6 +33,10 @@ class nr_12_NR_CA(tmo_xml_base):
         target cell name and with auto<nCI> (ANR name). TO REVERT: remove this method and the lines marked 'ciq_ca'
         """
         df = getattr(self.usid, 'ciq_extra', {}).get('XNrCA')
+        # 31-Dec-2026 Vinay Gupta (Sawan Gupta UST, 4BN1044F test): in the tool CIQ the 1st column header is 'NR Carrier Aggregation'
+        # (customer CIQ: 'NRCellCU'), so the 1st column is taken as the source cell. TO REVERT: remove the 2 lines below
+        if df is not None and df.shape[1] > 0 and 'nrcellcu' not in df.columns:
+            df = df.rename(columns={df.columns[0]: 'nrcellcu'})
         if df is None or df.shape[0] == 0 or 'nrcellcu' not in df.columns or 'nrcellrelation' not in df.columns: return []
         df = df.loc[df.nrcellcu.isin(self.df_gnb_cell.postcell) & df.nrcellrelation.notna()]
         if df.shape[0] == 0: return []
@@ -47,7 +51,10 @@ class nr_12_NR_CA(tmo_xml_base):
             sets = [(a, row.get(c)) for a, c in [('coverageIndicator', 'coverageindicator'), ('sCellCandidate', 'scellcandidate')]
                     if row.get(c) is not None]
             if len(sets) == 0: continue
-            for rel_id in [nci_cell.get(t_nci), F'auto{t_nci}']:
+            # for rel_id in [nci_cell.get(t_nci), F'auto{t_nci}']:
+            # 31-Dec-2026 Vinay Gupta (Sawan Gupta UST, 4BN1044F CIQ rows 74-76, 89-91): NRCellRelation can be the target cell
+            # name instead of the nCI; then the name is the relation id (no auto<nCI>). TO REVERT: use the line above again
+            for rel_id in ([nci_cell.get(t_nci), F'auto{t_nci}'] if t_nci.isdigit() else [t_nci]):
                 if rel_id is None: continue
                 rel_ldn = F'GNBCUCPFunction=1,NRCellCU={s_cell},NRCellRelation={rel_id}'
                 lines.extend([F'pr {rel_ldn}$', F'if $nr_of_mos > 0'] + [F'  set {rel_ldn}$ {a} {v}' for a, v in sets] + [F'fi'])

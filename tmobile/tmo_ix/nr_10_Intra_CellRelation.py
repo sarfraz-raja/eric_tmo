@@ -129,6 +129,11 @@ class nr_10_Intra_CellRelation(tmo_xml_base):
         if df is None or df.shape[0] == 0 or 'nrfreqrelation' not in df.columns or 'nrfreqrelationid' not in df.columns: return []
         df = df.loc[df.nrfreqrelation.isin(self.df_gnb_cell.postcell) & df.nrfreqrelationid.notna()]
         if df.shape[0] == 0: return []
+        # 31-Dec-2026 Vinay Gupta (Sawan Gupta UST, 4BN1044F test): SSB of this node's NR cells are made by the normal part
+        # (nr_freqrel_intera_site_relation), so only the missing frequencies are taken from the CIQ. TO REVERT: remove the 3 lines below
+        own = [self.ciq_is_own_nr_freq(self.df_gnb_cell, _.get('nrfreqrelationid'), _.get('nrarfcn')) for _ in df.to_dict('records')]
+        df = df.loc[[not _ for _ in own]]
+        if df.shape[0] == 0: return []
         sband_dict = {'A': 'N2500', 'K': 'N600', 'J': 'N1900', 'I': 'N2100'}
         nw_id = self.gnbdata.get("NRNetwork")
         lines = ['', '####:----------------> Extra frequencies from CIQ (NR-NR FreqRelation): NRFrequency, Profiles, '

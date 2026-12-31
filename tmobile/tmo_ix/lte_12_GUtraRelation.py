@@ -260,6 +260,11 @@ lset EUtranCell.DD=[L|B|F|T].*,GUtranFreqRelation=3.* anrMeasOn false
         cells = {_.postcell: _.celltype for _ in self.df_cell.itertuples()}
         df = df.loc[df.eutrancellfddid.isin(cells.keys()) & df.gutranfreqrelationid.notna()]
         if df.shape[0] == 0: return []
+        # 31-Dec-2026 Vinay Gupta (Sawan Gupta UST, 4BN1044F test): frequencies of the job NR cells are made by the normal part
+        # above (from ExternalGUtranCell), so only the missing frequencies are taken from the CIQ. TO REVERT: remove the 3 lines below
+        own = [self.ciq_is_own_nr_freq(self.usid.df_gnb_cell, _.get('gutranfreqrelationid'), _.get('arfcnvaluegutrandl')) for _ in df.to_dict('records')]
+        df = df.loc[[not _ for _ in own]]
+        if df.shape[0] == 0: return []
         gnw_id = self.enbdata.get("GUtraNetwork")
         lines = ['', '####:----------------> Extra frequencies from CIQ (LTE-NR FreqRelation): GUtranSyncSignalFrequency, '
                      'GUtranFreqRelation <----------------:####',
