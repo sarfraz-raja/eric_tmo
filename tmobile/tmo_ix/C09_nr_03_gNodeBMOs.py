@@ -51,7 +51,15 @@ class C09_nr_03_gNodeBMOs(tmo_xml_base):
             doc, config = self.main_rcp_msg_start(msg_id=F'{mo_type}Function')
             me_mo = self.mo_add_form_dict_xml({'managedElementId': self.node}, 'ManagedElement')
             config.appendChild(me_mo)
-            xml_mo = self.mo_add_form_dict_xml({self.get_moc_id(moc=F'{mo_type}Function'): '1'}, F'{mo_type}Function')
+            # xml_mo = self.mo_add_form_dict_xml({self.get_moc_id(moc=F'{mo_type}Function'): '1'}, F'{mo_type}Function')
+            # 31-Dec-2026 | Asked by: Suresh Uniyal / Sawan Gupta (UST) - LA03101E nr_03 aqmMode error | Changed by: Vinay Gupta
+            # On 26.Q3 altDepHServAdapUPProfEnabled is false by default, so the node checks the old 5qi aqmMode (default MODE1)
+            # and rejects profile5qi 1 (must be MODE2) and 5 (must be OFF). nr_09a sets it true, but only after nr_03.
+            # Now it is set true here in the same RPC, so the AqmCfg values of nr_03 are used.
+            # TO REVERT: use the line above again and remove the 3 lines below
+            fn_dict = {self.get_moc_id(moc=F'{mo_type}Function'): '1'}
+            if mo_type in ['GNBCUUP', 'GNBDU']: fn_dict['altDepHServAdapUPProfEnabled'] = 'true'
+            xml_mo = self.mo_add_form_dict_xml(fn_dict, F'{mo_type}Function')
             me_mo.appendChild(xml_mo)
             for mo in self.db_append_child_special_method(moc_dict=moc_dict[mo_type]):
                 xml_mo.appendChild(mo)
