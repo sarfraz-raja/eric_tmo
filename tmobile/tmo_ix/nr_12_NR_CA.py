@@ -6,13 +6,54 @@ class nr_12_NR_CA(tmo_xml_base):
     def __init__(self, usid: tmo_usid_data, node: str):
         super().__init__(usid=usid, node=node)
         if len(self.gnbdata) == 0: return
-        if self.gnbdata.get('IDLE') is None or len(self.usid.gnodeb.keys()) == 0: return
+        # if self.gnbdata.get('IDLE') is None or len(self.usid.gnodeb.keys()) == 0: return
+        # 31-Dec-2026 | Asked by: Sawan Gupta / Amit Kumar (UST) - NR CA from CIQ tab 'NR Carrier Aggregation' | Changed by: Vinay Gupta
+        # CIQ CA lines are made also without IDLE (CA inside one node does not need the IDLE port). Old IDLE part is the same.
+        # TO REVERT: use the commented line above again and remove the lines marked 'ciq_ca'
+        ciq_ca = self.ciq_nr_ca_lines()  # ciq_ca
+        if self.gnbdata.get('IDLE') is None or len(self.usid.gnodeb.keys()) == 0:
+            if len(ciq_ca) > 0:  # ciq_ca
+                self.relative_path.insert(-2, 'NR_NR_Relations')  # ciq_ca
+                self.script_list.extend(ciq_ca)  # ciq_ca
+            return
 
         self.relative_path.insert(-2, 'NR_NR_Relations')
         if self.gnbdata.get('IDLE') and len(self.usid.gnodeb.keys()) > 0:
             self.script_list.extend(self.get_nsa_nr_ca_para())
             if len(self.script_list) > 0:
                 self.script_list += self.activity_check('Pre') + self.idle_activation() + self.script_list + self.activity_check('Post')
+        self.script_list.extend(ciq_ca)  # ciq_ca
+
+    def ciq_nr_ca_lines(self):
+        """
+        31-Dec-2026 | Asked by: Sawan Gupta / Amit Kumar (UST) - NR CA from CIQ | Changed by: Vinay Gupta
+        CIQ tab 'NR Carrier Aggregation' (optional): NRCellCU (source cell on this node), NRCellRelation (target nCI),
+        sCellCandidate, coverageIndicator. Target cell is found from the nCI (gNBId * 2^(36 - gNBIdLength) + cellId).
+        Same as the team sample script (nr_12_NRCA_Scripts.mos): set only if the relation is there, checked with the
+        target cell name and with auto<nCI> (ANR name). TO REVERT: remove this method and the lines marked 'ciq_ca'
+        """
+        df = getattr(self.usid, 'ciq_extra', {}).get('XNrCA')
+        if df is None or df.shape[0] == 0 or 'nrcellcu' not in df.columns or 'nrcellrelation' not in df.columns: return []
+        df = df.loc[df.nrcellcu.isin(self.df_gnb_cell.postcell) & df.nrcellrelation.notna()]
+        if df.shape[0] == 0: return []
+        nci_cell = {}
+        for t_row in self.usid.df_gnb_cell.itertuples():
+            gnb = self.usid.gnodeb.get(t_row.postsite, {})
+            try: nci_cell[str(int(gnb.get('nodeid')) * (2 ** (36 - int(gnb.get('gNBIdLength')))) + int(t_row.cellid))] = t_row.postcell
+            except (TypeError, ValueError): continue
+        lines = []
+        for row in df.to_dict('records'):
+            s_cell, t_nci = row['nrcellcu'], str(row['nrcellrelation']).split('.')[0]
+            sets = [(a, row.get(c)) for a, c in [('coverageIndicator', 'coverageindicator'), ('sCellCandidate', 'scellcandidate')]
+                    if row.get(c) is not None]
+            if len(sets) == 0: continue
+            for rel_id in [nci_cell.get(t_nci), F'auto{t_nci}']:
+                if rel_id is None: continue
+                rel_ldn = F'GNBCUCPFunction=1,NRCellCU={s_cell},NRCellRelation={rel_id}'
+                lines.extend([F'pr {rel_ldn}$', F'if $nr_of_mos > 0'] + [F'  set {rel_ldn}$ {a} {v}' for a, v in sets] + [F'fi'])
+        if len(lines) > 0:
+            lines = ['', '####:----------------> NR CA from CIQ (NR Carrier Aggregation) <----------------:####'] + lines + ['']
+        return lines
     
     def idle_activation(self):
         lines = [F"""

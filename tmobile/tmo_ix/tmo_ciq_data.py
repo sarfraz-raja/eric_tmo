@@ -35,6 +35,19 @@ class tmo_ciq_data:
             df = df.loc[~df[self.site_sheet_col_dict.get(site_sheet_dataframe.get(sheet))].isnull()]
             self.edx[site_sheet_dataframe.get(sheet)] = df.copy()
 
+        # 31-Dec-2026 | Asked by: Sawan Gupta / Amit Kumar (UST) - Extra frequency relations | Changed by: Vinay Gupta
+        # Optional CIQ tabs (same names as in the customer CIQ). Used by lte_12 (LTE-NR), nr_10 (NR-NR) and nr_12 (NR CA)
+        # for frequencies that are not on the site. If a tab is not in the CIQ an empty table is kept, so old CIQs work as before.
+        # Columns (lower case, no spaces): XLteNrFreqRel -> eutrancellfddid, gutranfreqrelationid, cellreselectionpriority, ...
+        # TO REVERT: remove this block
+        xl_sheets = pd.ExcelFile(infile).sheet_names
+        for sheet, key in {'LTE-NR FreqRelation': 'XLteNrFreqRel', 'NR-NR FreqRelation': 'XNrNrFreqRel',
+                           'NR Carrier Aggregation': 'XNrCA'}.items():
+            df = pd.read_excel(infile, sheet_name=sheet, dtype='str') if sheet in xl_sheets else pd.DataFrame()
+            df.columns = [re.sub(r'[^a-zA-Z0-9]', '', str(_)).lower() for _ in df.columns]
+            df = df.apply(lambda x: x.str.strip() if x.dtype == "object" else x).replace({np.nan: None, '': None})
+            self.edx[key] = df.dropna(how='all').reset_index(drop=True)
+
         # ---eNodeBs and gNodeBs List for Scripting ---
         self.enodeb_list = [_ for _ in self.edx['ENodeB'].node.unique() if _ is not None]
         self.gnodeb_list = [_ for _ in self.edx['gNodeB'].node.unique() if _ is not None]

@@ -16,6 +16,8 @@ class lte_12_GUtraRelation(tmo_xml_base):
         self.script_list.extend(self.pre_post_check('Pre'))
         self.script_list.extend(self.externalgnb_mos_create())
         self.script_list.extend(self.gutranfreq_rel_cell_rel_creation_update())
+        # 31-Dec-2026 Vinay Gupta (Sawan Gupta UST): extra frequencies from CIQ tab 'LTE-NR FreqRelation'. TO REVERT: remove this line
+        self.script_list.extend(self.ciq_extra_gutran_freq_rel())
         self.script_list.extend(self.enb_endc_creation_parameter_update())
         self.script_list.extend(self.east_parameter_for_n19())
         self.script_list.extend(self.pre_post_check('Post'))
@@ -243,6 +245,77 @@ mr ecells
 lset EUtranCell.DD=[L|B|F|T].*,GUtranFreqRelation=3.* anrMeasOn false
         """])
         return lines
+
+    def ciq_extra_gutran_freq_rel(self):
+        """
+        31-Dec-2026 | Asked by: Sawan Gupta / Amit Kumar (UST) - Extra frequency relations | Changed by: Vinay Gupta
+        CIQ tab 'LTE-NR FreqRelation' (optional): GUtranSyncSignalFrequency + GUtranFreqRelation for frequencies that are
+        not on the node (e.g. N41 when the site has no N41 cell). Runs after the normal relation part, and every MO is
+        created only if it is not there ('pr' check), so existing relations keep their values (Sawan Gupta).
+        Priorities from the CIQ tab, other values as in the team sample script (lte_12_GUtraRelation_Additional.MOS).
+        TO REVERT: remove this method and its call in __init__
+        """
+        df = getattr(self.usid, 'ciq_extra', {}).get('XLteNrFreqRel')
+        if df is None or df.shape[0] == 0 or 'eutrancellfddid' not in df.columns or 'gutranfreqrelationid' not in df.columns: return []
+        cells = {_.postcell: _.celltype for _ in self.df_cell.itertuples()}
+        df = df.loc[df.eutrancellfddid.isin(cells.keys()) & df.gutranfreqrelationid.notna()]
+        if df.shape[0] == 0: return []
+        gnw_id = self.enbdata.get("GUtraNetwork")
+        lines = ['', '####:----------------> Extra frequencies from CIQ (LTE-NR FreqRelation): GUtranSyncSignalFrequency, '
+                     'GUtranFreqRelation <----------------:####',
+                 '## Created only if not on the node, existing relations are not changed']
+        freq_ids = {}
+        for arfcn in df.gutranfreqrelationid.unique():
+            band, scs = self.ciq_nr_band_scs(arfcn)
+            freq_ids[arfcn] = F'{arfcn}-{scs}'
+            lines.extend([
+                F'pr {self.gutranmo},GUtranSyncSignalFrequency={freq_ids[arfcn]}$',
+                F'if $nr_of_mos = 0',
+                F'    crn {self.gutranmo},GUtranSyncSignalFrequency={freq_ids[arfcn]}',
+                F'    arfcn {arfcn}',
+            ] + ([F'    band {band}'] if band else []) + [
+                F'    smtcDuration 1',
+                F'    smtcOffset 0',
+                F'    smtcPeriodicity 20',
+                F'    smtcScs {scs}',
+                F'    end',
+                F'fi',
+            ])
+        ciq_attr = [('cellReselectionPriority', 'cellreselectionpriority'), ('cellReselectionSubPriority', 'cellreselectionsubpriority'),
+                    ('connectedModeMobilityPrio', 'connectedmodemobilityprio'), ('voicePrio', 'voiceprio')]
+        for row in df.to_dict('records'):
+            rel_ldn = F'ENodeBFunction=1,EUtranCell{cells[row["eutrancellfddid"]]}={row["eutrancellfddid"]},' \
+                      F'GUtranFreqRelation={row["gutranfreqrelationid"]}'
+            lines.extend([
+                F'pr {rel_ldn}$',
+                F'if $nr_of_mos = 0',
+                F'    crn {rel_ldn}',
+                F'    allowedPlmnList mcc=310,mnc=260,mncLength=3',
+                F'    anrMeasOn true',
+                F'    b1ThrRsrpFreqOffset 0',
+                F'    b1ThrRsrqFreqOffset 0',
+                F'    cellAddRsrpThrNROverride -1000',
+                F'    cellAddRsrqThrNROverride -1000',
+            ] + [F'    {a} {row.get(c)}' for a, c in ciq_attr if row.get(c) is not None] + [
+                F'    deriveSsbIndexFromCell false',
+                F'    endcB1MeasPriority 3',
+                F'    gUtranSyncSignalFrequencyRef GUtraNetwork={gnw_id},GUtranSyncSignalFrequency={freq_ids[row["gutranfreqrelationid"]]}',
+                F'    mobilityAction 1',
+                F'    pMaxNR 30',
+                F'    qOffsetFreq 0',
+                F'    qQualMin 0',
+                F'    qRxLevMin -118',
+                F'    threshXHigh 6',
+                F'    threshXHighQ 0',
+                F'    threshXLow 0',
+                F'    threshXLowQ 0',
+                F'    timeToTriggerB1Override -1000',
+                F'    timeToTriggerNrB1B2Override -1000',
+                F'    triggerQuantityB1Override 0',
+                F'    end',
+                F'fi',
+            ])
+        return lines + ['']
 
     def enb_endc_creation_parameter_update(self):
         lines = []

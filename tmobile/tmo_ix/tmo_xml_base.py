@@ -1137,6 +1137,20 @@ unset $prodnumber
 unset $prodname
         """]
 
+    # 31-Dec-2026 | Asked by: Sawan Gupta (UST) - Extra frequency relations | Changed by: Vinay Gupta
+    # NR band and SSB SCS from the SSB NR-ARFCN, for CIQ frequencies that have no cell on the site (lte_12 / nr_10).
+    # SCS: N41 = 30, mmWave = 120 (Sawan Gupta), FDD bands = 15. Band '' if the ARFCN is not in the list.
+    # TO REVERT: remove this method and its calls
+    @staticmethod
+    def ciq_nr_band_scs(arfcn) -> tuple:
+        try: arfcn = int(float(arfcn))
+        except (TypeError, ValueError): return '', ''
+        for lo, hi, band, scs in [(123400, 130400, '71', '15'), (151600, 160600, '28', '15'), (386000, 398000, '25', '15'),
+                                  (422000, 440000, '66', '15'), (499200, 537999, '41', '30'),
+                                  (2070833, 2084999, '261', '120'), (2229166, 2279165, '260', '120'), (2054166, 2104165, '257', '120')]:
+            if lo <= arfcn <= hi: return band, scs
+        return '', ('120' if arfcn >= 2016667 else '15')
+
     def get_nr_freq_rel_cellrel_functions(self):
         return ["""
 ####:----------------> Functions for NRNetwork, NRFrequency, NRFreqRelation & NRCellRelation <----------------:####
