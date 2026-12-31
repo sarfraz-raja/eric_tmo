@@ -1137,6 +1137,34 @@ unset $prodnumber
 unset $prodname
         """]
 
+    # 31-Dec-2026 | Asked by: Sawan Gupta (UST) - Extra frequency relations | Changed by: Vinay Gupta
+    # NR band and SSB SCS from the SSB NR-ARFCN, for CIQ frequencies that have no cell on the site (lte_12 / nr_10).
+    # SCS: N41 = 30, mmWave = 120 (Sawan Gupta), FDD bands = 15. Band '' if the ARFCN is not in the list.
+    # TO REVERT: remove this method and its calls
+    @staticmethod
+    def ciq_nr_band_scs(arfcn) -> tuple:
+        try: arfcn = int(float(arfcn))
+        except (TypeError, ValueError): return '', ''
+        for lo, hi, band, scs in [(123400, 130400, '71', '15'), (151600, 160600, '28', '15'), (386000, 398000, '25', '15'),
+                                  (422000, 440000, '66', '15'), (499200, 537999, '41', '30'),
+                                  (2070833, 2084999, '261', '120'), (2229166, 2279165, '260', '120'), (2054166, 2104165, '257', '120')]:
+            if lo <= arfcn <= hi: return band, scs
+        return '', ('120' if arfcn >= 2016667 else '15')
+
+    # 31-Dec-2026 | Asked by: Sawan Gupta (UST) - Extra frequency relations (4BN1044F test) | Changed by: Vinay Gupta
+    # True if the CIQ frequency is a frequency of an NR cell of the job (SSB of moved cell, or centre arfcnDL = CIQ arfcn).
+    # These relations are made by the normal lte_12 / nr_10 part, so the CIQ part makes only the missing frequencies.
+    # TO REVERT: remove this method and its calls
+    @staticmethod
+    def ciq_is_own_nr_freq(df_cell, ssb, arfcn) -> bool:
+        def to_int(v):
+            try: return int(float(v))
+            except (TypeError, ValueError): return None
+        for col, val in [('ssbfrequency', to_int(ssb)), ('arfcndl', to_int(arfcn))]:
+            if val is None or col not in df_cell.columns: continue
+            if val in {to_int(_) for _ in df_cell[col]}: return True
+        return False
+
     def get_nr_freq_rel_cellrel_functions(self):
         return ["""
 ####:----------------> Functions for NRNetwork, NRFrequency, NRFreqRelation & NRCellRelation <----------------:####

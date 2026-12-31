@@ -15,7 +15,11 @@ class nr_10_Intra_CellRelation(tmo_xml_base):
         # end of this script, because NR10 runs after all nodes / cells / relations are live. Lines are added only
         # when the nr_09c / nr_09d XML was created (see NR10_POST_MOS in those modules, set it False to revert).
         post_mos = getattr(self.usid, 'nr10_post_mos', {}).get(self.node, [])
-        self.script_list += self.activity_check('Pre') + self.nr_freqrel_intera_site_relation() + post_mos + self.activity_check('Post')
+        # self.script_list += self.activity_check('Pre') + self.nr_freqrel_intera_site_relation() + post_mos + self.activity_check('Post')
+        # 31-Dec-2026 Vinay Gupta (Sawan Gupta UST): extra frequencies from CIQ tab 'NR-NR FreqRelation' after the normal relations.
+        # TO REVERT: use the line above again and remove the 2 lines below
+        self.script_list += self.activity_check('Pre') + self.nr_freqrel_intera_site_relation() + self.ciq_extra_nr_freq_rel() + \
+            post_mos + self.activity_check('Post')
 
     def nr_freqrel_intera_site_relation(self):
         lines = []
@@ -112,6 +116,94 @@ class nr_10_Intra_CellRelation(tmo_xml_base):
         ])
         return lines
     
+    def ciq_extra_nr_freq_rel(self):
+        """
+        31-Dec-2026 | Asked by: Sawan Gupta / Amit Kumar (UST) - Extra frequency relations | Changed by: Vinay Gupta
+        CIQ tab 'NR-NR FreqRelation' (optional): NRFrequency, the 4 freq relation profiles and NRFreqRelation for frequencies
+        that are not on the node (e.g. N41 when the site has no N41 cell). Every MO is created only if it is not there
+        ('pr' check), so existing relations keep their values (Sawan Gupta). Profile name <ssb>_<source band>_<carrier>,
+        same as nr_11 (e.g. 507870_N1900_1). Priorities from the CIQ tab, other values as in the team sample script
+        (NR_NR_frqrelations_Additional.MOS). TO REVERT: remove this method and its call in __init__
+        """
+        df = getattr(self.usid, 'ciq_extra', {}).get('XNrNrFreqRel')
+        if df is None or df.shape[0] == 0 or 'nrfreqrelation' not in df.columns or 'nrfreqrelationid' not in df.columns: return []
+        df = df.loc[df.nrfreqrelation.isin(self.df_gnb_cell.postcell) & df.nrfreqrelationid.notna()]
+        if df.shape[0] == 0: return []
+        # 31-Dec-2026 Vinay Gupta (Sawan Gupta UST, 4BN1044F test): SSB of this node's NR cells are made by the normal part
+        # (nr_freqrel_intera_site_relation), so only the missing frequencies are taken from the CIQ. TO REVERT: remove the 3 lines below
+        own = [self.ciq_is_own_nr_freq(self.df_gnb_cell, _.get('nrfreqrelationid'), _.get('nrarfcn')) for _ in df.to_dict('records')]
+        df = df.loc[[not _ for _ in own]]
+        if df.shape[0] == 0: return []
+        sband_dict = {'A': 'N2500', 'K': 'N600', 'J': 'N1900', 'I': 'N2100'}
+        nw_id = self.gnbdata.get("NRNetwork")
+        lines = ['', '####:----------------> Extra frequencies from CIQ (NR-NR FreqRelation): NRFrequency, Profiles, '
+                     'NRFreqRelation <----------------:####',
+                 '## Created only if not on the node, existing relations are not changed']
+        freq_ids = {}
+        for arfcn in df.nrfreqrelationid.unique():
+            band, scs = self.ciq_nr_band_scs(arfcn)
+            freq_ids[arfcn] = F'{arfcn}-{scs}'
+            lines.extend([
+                F'pr {self.nrnwmo},NRFrequency={freq_ids[arfcn]}$',
+                F'if $nr_of_mos = 0',
+                F'    crn {self.nrnwmo},NRFrequency={freq_ids[arfcn]}',
+                F'    arfcnValueNRDl {arfcn}',
+                F'    smtcDuration 1',
+                F'    smtcOffset 0',
+                F'    smtcPeriodicity 20',
+                F'    smtcScs {scs}',
+                F'    end',
+                F'fi',
+            ])
+        prof_mos = ['Mcpc=1,McpcPCellNrFreqRelProfile', 'Mcpc=1,McpcPSCellNrFreqRelProfile',
+                    'TrafficSteering=1,TrStSaNrFreqRelProfile', 'UeMC=1,UeMCNrFreqRelProfile']
+        done_prof = set()
+        for row in df.to_dict('records'):
+            cell, arfcn = row['nrfreqrelation'], row['nrfreqrelationid']
+            sband = sband_dict.get(cell[0])
+            prof = F'{arfcn}_{sband}_{cell[10] if len(cell) > 10 else "1"}' if sband else None
+            if prof and prof not in done_prof:
+                done_prof.add(prof)
+                for p in prof_mos:
+                    lines.extend([F'pr GNBCUCPFunction=1,{p}={prof}$', F'if $nr_of_mos = 0', F'    crn GNBCUCPFunction=1,{p}={prof}',
+                                  F'    ueConfGroupType 0', F'    end', F'fi'])
+            rel_ldn = F'GNBCUCPFunction=1,NRCellCU={cell},NRFreqRelation={arfcn}'
+            lines.extend([
+                F'pr {rel_ldn}$',
+                F'if $nr_of_mos = 0',
+                F'    crn {rel_ldn}',
+                F'    addSCellCandThresh 15',
+                F'    anrMeasOn true',
+                F'    caFreqRelMeasProfileRef CarrierAggregation=1,CaFreqRelMeasProfile=Default',
+            ] + [F'    {a} {row.get(c)}' for a, c in [('cellReselectionPriority', 'cellreselectionpriority'),
+                                                     ('cellReselectionSubPriority', 'cellreselectionsubpriority')]
+                 if row.get(c) is not None] + ([
+                F'    mcpcPCellNrFreqRelProfileRef Mcpc=1,McpcPCellNrFreqRelProfile={prof}',
+                F'    mcpcPSCellNrFreqRelProfileRef Mcpc=1,McpcPSCellNrFreqRelProfile={prof}',
+            ] if prof else []) + [
+                F'    mdtMeasOn true',
+                F'    nRFrequencyRef NRNetwork={nw_id},NRFrequency={freq_ids[arfcn]}',
+                F'    nrdcA4ThrRsrpFreqOffset 0',
+                F'    offloadNrFreqRelProfileRef TrafficOffload=1,OffloadNrFreqRelProfile=Default',
+                F'    pMax 30',
+                F'    plmnRestriction false',
+                F'    qOffsetFreq 0',
+                F'    qRxLevMin -118',
+                F'    redCapEnabled false',
+                F'    removeSCellCandThresh 5',
+                F'    sIntraSearchP 62',
+                F'    tReselectionNR 2',
+                F'    threshXHighP 4',
+                F'    threshXLowP 0',
+                F'    trStPSCellNrFreqRelProfileRef TrafficSteering=1,TrStPSCellNrFreqRelProfile=Default',
+            ] + ([F'    trStSaNrFreqRelProfileRef TrafficSteering=1,TrStSaNrFreqRelProfile={prof}'] if prof else []) + [
+                F'    ucmNrFreqRelProfileRef UeCovMeas=1,UcmNrFreqRelProfile=Default',
+            ] + ([F'    ueMCNrFreqRelProfileRef UeMC=1,UeMCNrFreqRelProfile={prof}'] if prof else []) + [
+                F'    end',
+                F'fi',
+            ])
+        return lines + ['']
+
     def nr_ca_b41_1c_2c(self):
         lines = []
         if self.df_gnb_cell.loc[self.df_gnb_cell.addcell].shape[0] > 0:

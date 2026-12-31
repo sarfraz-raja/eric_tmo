@@ -75,6 +75,9 @@ class tmo_usid_data:
         self.rilink_all_site()
         self.save_different_dataframe()
 
+        # 31-Dec-2026 Vinay Gupta (Sawan Gupta UST): extra frequency CIQ tabs kept for lte_12 / nr_10 / nr_12 (cix is deleted below).
+        # TO REVERT: remove this line
+        self.ciq_extra = {k: self.cix.edx.get(k, pd.DataFrame()) for k in ['XLteNrFreqRel', 'XNrNrFreqRel', 'XNrCA']}
         del self.cix
         del self.ant_system_list
         self.script_dict = {'AP': False, 'SB': '', 'SE': '', 'SI': '', 'conf': []}
